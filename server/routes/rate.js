@@ -56,7 +56,7 @@ function sendRatingEmail(sr, rating, comments) {
       html = html.split(key).join(value);
     }
 
-    const subject = `Customer Rating Received — ${sr.SR_ID} — ${rating}/5 Stars`;
+    const subject = `Customer rating: ${sr.SR_ID}, ${rating}/5 stars`;
 
     // Build recipient list: fixed addresses + submitter
     const recipients = [...RATING_RECIPIENTS];

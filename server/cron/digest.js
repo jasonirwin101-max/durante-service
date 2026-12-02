@@ -116,7 +116,7 @@ async function runDailyDigest() {
     // Main detailed table — sorted oldest first with row coloring by age.
     let openSrTable;
     if (sortedSRs.length === 0) {
-      openSrTable = `<div style="padding:30px;text-align:center;background:#dcfce7;border-radius:6px;color:#15803d;font-weight:bold;">All caught up &mdash; no open service requests at this time.</div>`;
+      openSrTable = `<div style="padding:30px;text-align:center;background:#dcfce7;border-radius:6px;color:#15803d;font-weight:bold;">All caught up: no open service requests at this time.</div>`;
     } else {
       const rows = sortedSRs.map(sr => {
         const subMs = new Date(sr.Submitted_On).getTime();
@@ -216,7 +216,7 @@ async function runDailyDigest() {
       .split('{{NEW_TODAY_BLOCK}}').join(newBlock)
       .split('{{ESCALATED_BLOCK}}').join(escalatedBlock);
 
-    const subject = `Durante Service Daily Digest — ${total} open request${total === 1 ? '' : 's'}`;
+    const subject = `Service daily digest: ${total} open request${total === 1 ? '' : 's'}`;
     const ok = await sendEmail(DIGEST_RECIPIENT, subject, rendered);
     if (ok) {
       console.log(`[DAILY_DIGEST] Sent open SR digest to ${DIGEST_RECIPIENT} — ${total} open SRs`);

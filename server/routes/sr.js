@@ -229,10 +229,12 @@ router.post('/:srId/reopen', authMiddleware, requireRole('Manager'), async (req,
       Email_Sent: 'FALSE',
     });
     const subject = `${srId} has been reopened`;
-    const body = `<!DOCTYPE html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;">
-<p><strong>${escapeHtml(req.user.name)}</strong> reopened <strong>${escapeHtml(srId)}</strong> on ${escapeHtml(now)}.</p>
-<p>Previous status: ${escapeHtml(previousStatus)}. The SR is now back in active status.</p>
-</body></html>`;
+    const B = require('../services/emailBrand');
+    const body = B.open({ title: `${srId} reopened`, subtitle: `Reopened by ${req.user.name}` })
+      + `<tr><td style="padding:16px 24px 6px 24px;font-family:${B.FONT};font-size:14px;color:${B.INK};">
+<p style="margin:0 0 10px 0;"><strong>${escapeHtml(req.user.name)}</strong> reopened <strong>${escapeHtml(srId)}</strong> on ${escapeHtml(now)}.</p>
+<p style="margin:0;">Previous status: ${escapeHtml(previousStatus)}. The SR is now back in active status.</p>
+</td></tr>` + B.close();
     sendEmail('service@duranteequip.com', subject, body).catch(err =>
       console.error('[Reopen] Notification email failed:', err.message)
     );

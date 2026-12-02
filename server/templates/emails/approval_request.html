@@ -1,17 +1,24 @@
 <!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:Arial,Helvetica,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:20px 0;">
+<body style="margin:0;padding:0;background:#F4F2F2;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F2F2;padding:20px 0;">
 <tr><td align="center">
-<table width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;">
-  <tr><td style="background:#CC0000;padding:20px 30px;">
-    <h1 style="color:#ffffff;margin:0;font-size:22px;">Durante Equipment — Completion Approval Needed</h1>
-    <p style="color:#ffffff;margin:4px 0 0;font-size:13px;">Review the completed service request before notifying the customer.</p>
+<table width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #E5E7EB;">
+  <tr><td bgcolor="#181617" style="background:#181617;padding:18px 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td valign="middle"><img src="cid:durante-logo" width="221" height="47" alt="Durante Equipment" style="display:block;border:0;outline:none;"></td>
+      <td align="right" valign="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#D1D5DB;font-weight:700;white-space:nowrap;padding-left:12px;">Service</td>
+    </tr></table>
+  </td></tr>
+  <tr><td height="4" bgcolor="#D42027" style="background:#D42027;font-size:0;line-height:0;">&nbsp;</td></tr>
+  <tr><td style="padding:20px 30px 0 30px;">
+    <div style="font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#181617;">Completion approval needed</div>
+    <div style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#6B7280;margin-top:2px;">Review the completed service request before notifying the customer.</div>
   </td></tr>
 
   <tr><td style="padding:24px 30px 10px;">
-    <h2 style="color:#1A1A1A;margin:0 0 4px;font-size:18px;">{{SR_ID}} — {{COMPANY_NAME}}</h2>
+    <h2 style="font-family:Arial,Helvetica,sans-serif;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#181617;margin:0 0 4px;font-size:18px;">{{SR_ID}} &middot; {{COMPANY_NAME}}</h2>
     <p style="margin:0 0 6px;color:#6b7280;font-size:13px;">Completed by <strong style="color:#1A1A1A;">{{TECH_NAME_FULL}}</strong> · {{COMPLETED_AT}}</p>
     <p style="margin:0;color:#6b7280;font-size:13px;">Total time on job: <strong style="color:#15803d;">{{TOTAL_SERVICE_TIME}}</strong></p>
   </td></tr>
@@ -33,17 +40,18 @@
   <tr><td style="padding:30px 30px 10px;">
     <table width="100%" cellpadding="0" cellspacing="0"><tr>
       <td align="center" style="padding:0 6px;">
-        <a href="{{APPROVE_URL}}" style="display:inline-block;padding:16px 28px;background-color:#16a34a;color:#ffffff;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;min-width:240px;text-align:center;">✓ APPROVE — Send to Customer</a>
+        <a href="{{APPROVE_URL}}" style="display:inline-block;padding:16px 28px;background-color:#16a34a;color:#ffffff;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;min-width:240px;text-align:center;">✓ APPROVE: Send to Customer</a>
       </td>
       <td align="center" style="padding:0 6px;">
-        <a href="{{REJECT_URL}}" style="display:inline-block;padding:16px 28px;background-color:#CC0000;color:#ffffff;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;min-width:240px;text-align:center;">✗ REJECT — Send Back to Tech</a>
+        <a href="{{REJECT_URL}}" style="display:inline-block;padding:16px 28px;background-color:#D42027;color:#ffffff;text-decoration:none;border-radius:8px;font-size:16px;font-weight:bold;min-width:240px;text-align:center;">✗ REJECT: Send Back to Tech</a>
       </td>
     </tr></table>
     <p style="margin:18px 0 0;color:#6b7280;font-size:12px;text-align:center;">Approval link expires in 7 days. PDF completion report is attached to this email.</p>
   </td></tr>
 
-  <tr><td style="background:#1A1A1A;padding:15px 30px;text-align:center;">
-    <p style="color:#999;margin:0;font-size:12px;">&copy; Durante Equipment &bull; Hollywood, FL &bull; {{OFFICE_PHONE}}</p>
+  <tr><td style="padding:18px 30px;border-top:1px solid #E5E7EB;font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#6B7280;">
+    <div style="font-weight:700;color:#181617;letter-spacing:0.02em;">Old School Values. New School Speed.</div>
+    <div style="margin-top:2px;">Durante Equipment &middot; Hollywood, FL &middot; {{OFFICE_PHONE}}</div>
   </td></tr>
 </table>
 </td></tr></table>

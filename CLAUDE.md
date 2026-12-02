@@ -464,3 +464,18 @@ Verify: Full workflow passes, escalation fires, deployed to production URL ✓
 9. Techs sheet is source of truth for all user management
 10. Keep .env.example updated when new variables are added
 11. **IMPORTANT: The Techs sheet Role column uses 'Manager' for office staff and 'Tech' for field technicians. Never use 'Office' as a role value anywhere in the codebase.**
+
+## Email look (12/2/2026, Jason: "update all the service emails to what the others look like now")
+All service emails use the Durante look shared with the Quote Tracker, Web Quotes and Rep Revenue:
+black header with the logo, red rule, title in caps, Durante red #D42027 buttons, the tagline footer.
+- Templates in server/templates/emails were restyled in place (same placeholders and wording).
+  Customer emails have no label on the black bar; office emails say "Service".
+- server/services/emailBrand.js: open() / button() / close() for emails built in code
+  (cron/escalation.js overdue alert, routes/sr.js "reopened" notice).
+- Logo: assets/durante-logo-email.png, sent as an inline attachment (cid:durante-logo).
+  services/outlook.js adds it automatically (sendEmail, sendEmailWithAttachment, sendRich)
+  whenever the HTML uses it.
+- Subjects: no long dashes or emoji ("Service Request SR-2026-0809: Received",
+  "Unacknowledged service request: SR, Company", "Escalation: N overdue service requests",
+  "Service daily digest: N open requests", "Customer rating: SR, 5/5 stars").
+- Not changed: the Safety Training emails (routes/safety.js) keep their own certificate design.

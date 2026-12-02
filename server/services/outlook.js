@@ -72,6 +72,9 @@ function getGraphClient() {
  * @param {string} htmlBody - HTML email content
  * @returns {boolean} - True if sent successfully
  */
+// Branded emails show the logo as an inline attachment (cid:durante-logo).
+const { withLogo } = require('./emailBrand');
+
 async function sendEmail(to, subject, htmlBody) {
   try {
     if (!to) {
@@ -94,6 +97,7 @@ async function sendEmail(to, subject, htmlBody) {
             emailAddress: { address: to },
           },
         ],
+        ...(withLogo(htmlBody).length ? { attachments: withLogo(htmlBody) } : {}),
       },
       saveToSentItems: true,
     });
@@ -135,14 +139,14 @@ async function sendEmailWithAttachment(to, subject, htmlBody, pdfBuffer, pdfName
         toRecipients: [
           { emailAddress: { address: to } },
         ],
-        attachments: [
+        attachments: withLogo(htmlBody, [
           {
             '@odata.type': '#microsoft.graph.fileAttachment',
             name: pdfName,
             contentType: 'application/pdf',
             contentBytes: pdfBuffer.toString('base64'),
           },
-        ],
+        ]),
       },
       saveToSentItems: true,
     });
@@ -196,7 +200,8 @@ async function sendRich(to, subject, htmlBody, attachments = []) {
       body: { contentType: 'HTML', content: htmlBody },
       toRecipients: [{ emailAddress: { address: to } }],
     };
-    if (graphAttachments.length) message.attachments = graphAttachments;
+    const allAttachments = withLogo(htmlBody, graphAttachments);
+    if (allAttachments.length) message.attachments = allAttachments;
 
     await client.api(`/users/${fromEmail}/sendMail`).post({
       message,

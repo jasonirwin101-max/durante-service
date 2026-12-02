@@ -146,26 +146,26 @@ const EMAIL_TEMPLATE_MAP = {
 };
 
 const EMAIL_SUBJECTS = {
-  'Received': (sr) => `Service Request ${sr.SR_ID} — Received`,
-  'Acknowledged': (sr) => `Service Request ${sr.SR_ID} — Acknowledged`,
-  'Scheduled': (sr) => `Service Request ${sr.SR_ID} — Scheduled`,
-  'Dispatched': (sr) => `Service Request ${sr.SR_ID} — Tech Dispatched`,
-  'Outside Vendor Dispatched': (sr) => `Service Request ${sr.SR_ID} — Outside Vendor Dispatched`,
-  'Service is on hold': (sr) => `Service Request ${sr.SR_ID} — On Hold`,
-  'On Site': (sr) => `Service Request ${sr.SR_ID} — Technician On Site`,
-  'Diagnosing': (sr) => `Service Request ${sr.SR_ID} — Diagnosing`,
-  'In Progress': (sr) => `Service Request ${sr.SR_ID} — In Progress`,
-  'Parts Needed': (sr) => `Service Request ${sr.SR_ID} — Parts Needed`,
-  'Parts Ordered': (sr) => `Service Request ${sr.SR_ID} — Parts Ordered`,
-  'Parts Arrived': (sr) => `Service Request ${sr.SR_ID} — Parts Arrived`,
-  'Left Site - Will Schedule Return': (sr) => `Service Request ${sr.SR_ID} — Tech Left Site, Return Visit Needed`,
-  'Unit to be Swapped': (sr) => `Service Request ${sr.SR_ID} — Unit Swap Scheduled`,
-  'Unit Has Been Swapped': (sr) => `Service Request ${sr.SR_ID} — Unit Swapped`,
-  'Resolved via the Phone': (sr) => `Your Service Request Has Been Resolved — ${sr.SR_ID}`,
-  'Complete': (sr) => `Service Request ${sr.SR_ID} — Complete`,
-  'Follow-Up Required': (sr) => `Service Request ${sr.SR_ID} — Follow-Up Required`,
-  'Cannot Repair': (sr) => `Service Request ${sr.SR_ID} — Cannot Repair`,
-  'Cancelled': (sr) => `Service Request ${sr.SR_ID} — Cancelled`,
+  'Received': (sr) => `Service Request ${sr.SR_ID}: Received`,
+  'Acknowledged': (sr) => `Service Request ${sr.SR_ID}: Acknowledged`,
+  'Scheduled': (sr) => `Service Request ${sr.SR_ID}: Scheduled`,
+  'Dispatched': (sr) => `Service Request ${sr.SR_ID}: Tech Dispatched`,
+  'Outside Vendor Dispatched': (sr) => `Service Request ${sr.SR_ID}: Outside Vendor Dispatched`,
+  'Service is on hold': (sr) => `Service Request ${sr.SR_ID}: On Hold`,
+  'On Site': (sr) => `Service Request ${sr.SR_ID}: Technician On Site`,
+  'Diagnosing': (sr) => `Service Request ${sr.SR_ID}: Diagnosing`,
+  'In Progress': (sr) => `Service Request ${sr.SR_ID}: In Progress`,
+  'Parts Needed': (sr) => `Service Request ${sr.SR_ID}: Parts Needed`,
+  'Parts Ordered': (sr) => `Service Request ${sr.SR_ID}: Parts Ordered`,
+  'Parts Arrived': (sr) => `Service Request ${sr.SR_ID}: Parts Arrived`,
+  'Left Site - Will Schedule Return': (sr) => `Service Request ${sr.SR_ID}: Tech Left Site, Return Visit Needed`,
+  'Unit to be Swapped': (sr) => `Service Request ${sr.SR_ID}: Unit Swap Scheduled`,
+  'Unit Has Been Swapped': (sr) => `Service Request ${sr.SR_ID}: Unit Swapped`,
+  'Resolved via the Phone': (sr) => `Your Service Request Has Been Resolved: ${sr.SR_ID}`,
+  'Complete': (sr) => `Service Request ${sr.SR_ID}: Complete`,
+  'Follow-Up Required': (sr) => `Service Request ${sr.SR_ID}: Follow-Up Required`,
+  'Cannot Repair': (sr) => `Service Request ${sr.SR_ID}: Cannot Repair`,
+  'Cancelled': (sr) => `Service Request ${sr.SR_ID}: Cancelled`,
 };
 
 // ─── Template Engine ────────────────────────────────────────
@@ -357,7 +357,7 @@ async function sendCustomerNotification(sr, status, currentNote = '') {
     let rendered = renderTemplate(html, sr, customerExtras);
     rendered = injectTechUpdateBlock(rendered, currentNote);
     const subjectFn = EMAIL_SUBJECTS[status];
-    const subject = subjectFn ? subjectFn(sr) : `Service Request ${sr.SR_ID} — Update`;
+    const subject = subjectFn ? subjectFn(sr) : `Service Request ${sr.SR_ID}: Update`;
     const sendFn = (status === 'Complete' && sr._pdfBuffer)
       ? (to, sb, ht) => sendEmailWithAttachment(to, sb, ht, sr._pdfBuffer, sr._pdfName)
       : sendEmail;
@@ -430,7 +430,7 @@ async function sendSubmitterNotification(sr, status) {
       '{{TECH_NOTES_FULL}}': escapeHtml(stripTimestamps(sr.Tech_Notes || '')).replace(/\n/g, '<br>'),
     };
     const rendered = renderTemplate(html, sr, extras);
-    const subject = `${sr.SR_ID} - ${sr.Company_Name} - Status: ${status}`;
+    const subject = `${sr.SR_ID}, ${sr.Company_Name}: ${status}`;
     if (await sendEmail(submitterEmail, subject, rendered)) {
       out.emailSent = true;
       out.notified = true;
@@ -575,7 +575,7 @@ async function sendEscalationWarningEmail({ to, sr, dashboardUrl }) {
     '{{DASHBOARD_URL}}': dashboardUrl || buildDashboardUrl(sr.SR_ID),
   };
   const rendered = renderTemplate(html, sr, extras);
-  const subject = `⚠️ Unacknowledged SR Alert: ${sr.SR_ID}`;
+  const subject = `Unacknowledged service request: ${sr.SR_ID}, ${sr.Company_Name}`;
 
   // Graph's sendMail only takes one toRecipients list, but the wrapper we have
   // only accepts a single string. Fan out one send per address so a failure
@@ -634,7 +634,7 @@ async function sendServiceTimeReport(sr) {
   };
 
   const rendered = renderTemplate(html, sr, extras);
-  const subject = `Service Complete — ${sr.SR_ID} — ${sr.Company_Name} — Time: ${sr.Total_Service_Time || '0m'}`;
+  const subject = `Service complete: ${sr.SR_ID}, ${sr.Company_Name}, time ${sr.Total_Service_Time || '0m'}`;
 
   const results = await Promise.all(recipients.map(to =>
     sendEmail(to, subject, rendered).catch(err => {
@@ -702,7 +702,7 @@ async function fireNotifications(sr, status, currentNotes = {}) {
         '{{DASHBOARD_URL}}': dashboardUrl,
       };
       const rendered = renderTemplate(html, sr, extras);
-      const subject = `New Service Request — ${sr.SR_ID} — ${sr.Company_Name}`;
+      const subject = `New service request: ${sr.SR_ID}, ${sr.Company_Name}`;
       sendEmail('service@duranteequip.com', subject, rendered).catch(err =>
         console.error('[Notify] service@ email failed:', err.message)
       );

@@ -47,34 +47,33 @@ async function runEscalationCheck() {
         <td style="padding:8px;border-bottom:1px solid #eee;">${sr.Equipment_Description}</td>
         <td style="padding:8px;border-bottom:1px solid #eee;">${sr.Current_Status}</td>
         <td style="padding:8px;border-bottom:1px solid #eee;">${sr.Assigned_Tech || '<em>Unassigned</em>'}</td>
-        <td style="padding:8px;border-bottom:1px solid #eee;color:#E31837;font-weight:bold;">${days} days</td>
+        <td style="padding:8px;border-bottom:1px solid #eee;color:#D42027;font-weight:bold;">${days} days</td>
       </tr>`;
     }).join('');
 
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:700px;">
-        <div style="background:#E31837;color:#fff;padding:15px 20px;">
-          <h2 style="margin:0;">Escalation Alert</h2>
-          <p style="margin:4px 0 0;font-size:13px;">${toEscalate.length} service request(s) overdue — no update in 3+ days</p>
-        </div>
-        <table style="width:100%;border-collapse:collapse;margin:15px 0;">
+    // Durante email look (12/2/2026), same as the other service emails.
+    const B = require('../services/emailBrand');
+    const html = B.open({ title: 'Escalation alert', subtitle: `${toEscalate.length} service request(s) overdue: no update in 3+ days`, width: 700 })
+      + `<tr><td style="padding:16px 24px 0 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:1px solid ${B.LINE};font-family:${B.FONT};font-size:13px;">
           <thead>
-            <tr style="background:#f5f5f5;">
-              <th style="padding:8px;text-align:left;font-size:12px;">SR#</th>
-              <th style="padding:8px;text-align:left;font-size:12px;">Company</th>
-              <th style="padding:8px;text-align:left;font-size:12px;">Equipment</th>
-              <th style="padding:8px;text-align:left;font-size:12px;">Status</th>
-              <th style="padding:8px;text-align:left;font-size:12px;">Tech</th>
-              <th style="padding:8px;text-align:left;font-size:12px;">Age</th>
+            <tr style="background:#F9FAFB;">
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">SR#</th>
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">Company</th>
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">Equipment</th>
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">Status</th>
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">Tech</th>
+              <th style="padding:8px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:${B.MUTED};">Age</th>
             </tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
-        <p style="color:#666;font-size:12px;">This is an automated alert from the Durante Equipment service system.</p>
-      </div>
-    `;
+      </td></tr>
+      <tr><td style="padding:14px 24px 0 24px;">${B.button(process.env.OFFICE_DASHBOARD_URL || 'https://durante-office.netlify.app', 'Open the Office Dashboard')}</td></tr>
+      <tr><td style="padding:14px 24px 6px 24px;font-family:${B.FONT};font-size:12px;color:${B.MUTED};">This is an automated alert from the Durante Equipment service system.</td></tr>`
+      + B.close();
 
-    const subject = `[ESCALATION] ${toEscalate.length} Overdue Service Request(s)`;
+    const subject = `Escalation: ${toEscalate.length} overdue service request${toEscalate.length === 1 ? '' : 's'}`;
     for (const email of ESCALATION_RECIPIENTS) {
       await sendEmail(email, subject, html);
     }
