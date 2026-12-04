@@ -149,6 +149,22 @@ async function run({ forceMode } = {}) {
     const linked = new Set([...active, ...done].map((r) => s(r.POR_Work_Order).toLowerCase()).filter(Boolean));
     const start = startAt().getTime();
     let shapeLogged = false;
+    // Preview only: show how the newest open service call would map, even if
+    // it is older than the start time, so the field mapping can be checked
+    // before turning the sync on. Logged only, never created.
+    if (m !== 'on' && calls.length) {
+      const when = (c) => new Date(c.CreatedDateTime || c.StartDateTime || 0).getTime();
+      const newest = calls.slice().sort((x, y) => when(y) - when(x))[0];
+      const nid = s(pick(newest, ['Id', 'Name']));
+      let nwo = null;
+      try { nwo = await porGet(`/workOrders/${encodeURIComponent(nid)}`); } catch (e) { /* ok */ }
+      const clip = (v) => JSON.stringify(v == null ? null : v).slice(0, 400);
+      const sample = toServiceRequest(newest, nwo, '(sample)', new Date().toISOString());
+      console.log(`[service-calls] sample (newest open service call, NOT created) ${nid}: CreatedDateTime=${clip(newest.CreatedDateTime)} StartDateTime=${clip(newest.StartDateTime)} WO.Type=${clip(nwo && nwo.Type)}`);
+      console.log(`[service-calls] sample ${nid} raw: PONumber=${clip(newest.PONumber)} Contacts=${clip(newest.Contacts)} Addresses=${clip(newest.Addresses)} LineItem0=${clip((newest.LineItems || [])[0])} ContractInformation=${clip(newest.ContractInformation)}`);
+      console.log(`[service-calls] sample ${nid} would map to: company=${clip(sample.Company_Name)} contact=${clip(sample.Contact_Name)} phone=${clip(sample.Contact_Phone)} site=${clip(sample.Site_Address)} equipment=${clip(sample.Equipment_Description)} key=${clip(sample.Asset_Number)} problem=${clip(sample.Problem_Description)}`);
+      shapeLogged = true;
+    }
     for (const c of calls) {
       const id = s(pick(c, ['Id', 'Name']));
       const created = new Date(c.CreatedDateTime || c.StartDateTime || 0).getTime();
