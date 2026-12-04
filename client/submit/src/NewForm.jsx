@@ -457,7 +457,7 @@ function OnRentLookup({ api, companyName, submitters, submitterName, selectedAss
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <p className="text-sm font-semibold text-gray-900">Customer's equipment on rent</p>
-          <p className="text-xs text-gray-500">Pick the unit and the equipment and asset number fill in.</p>
+          <p className="text-xs text-gray-500">Units on rent or called off rent. Pick one and the equipment and asset number fill in.</p>
         </div>
         {!staff && !open && (
           <button type="button" onClick={() => setOpen(true)} className="min-h-[40px] px-4 bg-[#D42027] text-white text-sm font-medium rounded-lg hover:bg-[#A81A20]">
@@ -512,6 +512,7 @@ function OnRentLookup({ api, companyName, submitters, submitterName, selectedAss
                         className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 hover:bg-red-50 ${picked ? 'bg-red-50' : ''}`}>
                         <span className="text-sm text-gray-900">
                           <span className="font-mono font-bold text-[#D42027] mr-2">{u.asset || u.key || '—'}</span>{u.name}
+                          {u.calledOff && <span className="ml-2 inline-block text-[11px] font-semibold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 rounded px-1.5 py-0.5 align-middle">Called off rent</span>}
                         </span>
                         <span className="text-xs text-gray-500 shrink-0">{picked ? 'Selected' : `Contract ${u.contract}`}</span>
                       </button>

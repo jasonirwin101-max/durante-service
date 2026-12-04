@@ -2,7 +2,9 @@
 //
 // Same rule as the Repair Tracker's on-rent report: page POR /contracts, skip
 // internal contracts (numbers starting Q/R/L/W/T) and repair/out-of-service
-// accounts, and take every line item with Status "Out". Kept in memory and
+// accounts, and take every line item with Status "Out", plus units called off
+// rent but not picked up yet (Jason 12/4/2026: a service call is sometimes
+// needed to pick one up). Every line item status seen is logged. Kept in memory and
 // refreshed every 15 minutes; the form only sees it after a staff PIN check
 // (routes/submit.js).
 const POR_BASE = 'https://api.pointofrental.com/v1/apikey';
@@ -20,8 +22,20 @@ function assetFromKey(key) {
   return i >= 0 ? s(k.slice(i + 1)) : k;
 }
 
+// "Out" = on rent. Called-off units are still at the site waiting for pickup;
+// POR's exact wording varies, so anything like "called off" / "off rent"
+// counts, but never returned / checked in.
+function rentState(status) {
+  const st = s(status);
+  if (/^out$/i.test(st)) return 'out';
+  if (/return|checked\s*in|^in$|closed|cancel/i.test(st)) return null;
+  if (/call|off\s*-?\s*rent|pick\s*-?\s*up|pending/i.test(st)) return 'called-off';
+  return null;
+}
+
 async function load() {
   const units = [];
+  const statusCounts = new Map();
   for (let page = 1; page <= 500; page++) {
     const res = await fetch(`${POR_BASE}/contracts`, {
       headers: { 'X-API-Key': process.env.POR_API_KEY, 'x-paging': JSON.stringify({ page, pageSize: 100 }) },
@@ -36,7 +50,10 @@ async function load() {
       const customer = s(c.CustomerName);
       if (!customer || isRepairCustomer(customer)) continue;
       for (const li of c.LineItems || []) {
-        if (s(li.Status) !== 'Out') continue;
+        const st = s(li.Status) || '(none)';
+        statusCounts.set(st, (statusCounts.get(st) || 0) + 1);
+        const state = rentState(li.Status);
+        if (!state) continue;
         const key = s(li.Identifiers && li.Identifiers.Key);
         if (!key && !li.StockId) continue;  // bulk items (cones, fuel) have no unit
         units.push({
@@ -46,6 +63,8 @@ async function load() {
           key,
           asset: assetFromKey(key),
           dueBack: s(li.DueDateTime).slice(0, 10),
+          state,
+          status: s(li.Status),
         });
       }
     }
@@ -57,7 +76,8 @@ async function load() {
     customers.get(u.customer).push(u);
   }
   index = { at: Date.now(), units, customers };
-  console.log(`[on-rent] ${units.length} units out on rent across ${customers.size} customers`);
+  const called = units.filter((u) => u.state === 'called-off').length;
+  console.log(`[on-rent] ${units.length - called} units out on rent + ${called} called off rent, across ${customers.size} customers | line item statuses: ${JSON.stringify(Object.fromEntries(statusCounts))}`);
 }
 
 function refresh() {
@@ -95,7 +115,7 @@ async function search(query) {
     asOf: new Date(index.at).toISOString(),
     customers: hits.slice(0, 5).map(({ name, units }) => ({
       name,
-      units: units.map(({ name: n, asset, key, contract, dueBack }) => ({ name: n, asset, key, contract, dueBack })),
+      units: units.map(({ name: n, asset, key, contract, dueBack, state, status }) => ({ name: n, asset, key, contract, dueBack, calledOff: state === 'called-off', status })),
     })),
   };
 }
@@ -106,7 +126,7 @@ function start() {
   setInterval(() => refresh(), REFRESH_MS);
 }
 
-module.exports = { search, start, _test: { assetFromKey, words, setIndex: (units) => {
+module.exports = { search, start, _test: { assetFromKey, words, rentState, setIndex: (units) => {
   const customers = new Map();
   for (const u of units) { if (!customers.has(u.customer)) customers.set(u.customer, []); customers.get(u.customer).push(u); }
   index = { at: Date.now(), units, customers };
