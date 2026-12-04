@@ -487,3 +487,9 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - SERVICE_CALLS_SYNC: off | preview (default, logs only) | on. SERVICE_CALLS_START default 2026-12-04 12:00 PM ET. SERVICE_CALLS_EVERY_MIN default 10.
 - Manager endpoints: GET /api/por/service-calls, POST /api/por/service-calls/preview, POST /api/por/service-calls/run.
 - Logs: search Railway for [service-calls].
+
+## Request form: equipment on rent, test page /new (12/4/2026)
+- The live form (client/submit/src/App.jsx) is unchanged. client/submit/src/NewForm.jsx is a test version served at /new (main.jsx picks it by path).
+- NewForm: "Find equipment on rent" asks the employee's name + People PIN (POST /api/submit/staff-check, same check as the dashboard login, 8 wrong tries per 10 min per IP), which returns a 12-hour token. GET /api/submit/on-rent?customer= then lists the customer's units out on rent (server/services/onRent.js: POR /contracts, skip Q/R/L/W/T contracts and repair/service-call accounts, line items Status "Out"; refreshed every 15 min). Picking a unit fills Equipment and Asset Number (number after # in the POR key).
+- NewForm makes Asset Number required unless "Not sure / not listed" is ticked; the server enforces it only for formVersion "new" and stores "Not sure / not listed".
+- Built with VITE_API_URL=https://durante-service-production.up.railway.app into ../service-request-dist-2026-12-04 (drag to Netlify). When the test is done, make NewForm the main form.

@@ -1,0 +1,113 @@
+// Customer equipment out on rent, for the service request form (12/4/2026).
+//
+// Same rule as the Repair Tracker's on-rent report: page POR /contracts, skip
+// internal contracts (numbers starting Q/R/L/W/T) and repair/out-of-service
+// accounts, and take every line item with Status "Out". Kept in memory and
+// refreshed every 15 minutes; the form only sees it after a staff PIN check
+// (routes/submit.js).
+const POR_BASE = 'https://api.pointofrental.com/v1/apikey';
+const TIMEOUT = Number(process.env.POR_TIMEOUT_MS || 60 * 1000);
+const REFRESH_MS = 15 * 60 * 1000;
+const s = (v) => (v == null ? '' : String(v)).trim();
+const isRepairCustomer = (name) => /repair|out of service|hard down|service dept|service call/i.test(name || '');
+
+let index = { at: 0, units: [], customers: new Map() };
+let loading = null;
+
+function assetFromKey(key) {
+  const k = s(key);
+  const i = k.lastIndexOf('#');
+  return i >= 0 ? s(k.slice(i + 1)) : k;
+}
+
+async function load() {
+  const units = [];
+  for (let page = 1; page <= 500; page++) {
+    const res = await fetch(`${POR_BASE}/contracts`, {
+      headers: { 'X-API-Key': process.env.POR_API_KEY, 'x-paging': JSON.stringify({ page, pageSize: 100 }) },
+      signal: AbortSignal.timeout(TIMEOUT),
+    });
+    if (!res.ok) throw new Error(`POR /contracts page ${page} HTTP ${res.status}`);
+    const data = await res.json();
+    const rows = Array.isArray(data) ? data : (data && (data.Data || data.data)) || [];
+    for (const c of rows) {
+      const no = s(c.Id || c.Name);
+      if (['Q', 'R', 'L', 'W', 'T'].includes(no.charAt(0).toUpperCase())) continue;
+      const customer = s(c.CustomerName);
+      if (!customer || isRepairCustomer(customer)) continue;
+      for (const li of c.LineItems || []) {
+        if (s(li.Status) !== 'Out') continue;
+        const key = s(li.Identifiers && li.Identifiers.Key);
+        if (!key && !li.StockId) continue;  // bulk items (cones, fuel) have no unit
+        units.push({
+          customer,
+          contract: no,
+          name: s(li.Name),
+          key,
+          asset: assetFromKey(key),
+          dueBack: s(li.DueDateTime).slice(0, 10),
+        });
+      }
+    }
+    if (rows.length < 100) break;
+  }
+  const customers = new Map();
+  for (const u of units) {
+    if (!customers.has(u.customer)) customers.set(u.customer, []);
+    customers.get(u.customer).push(u);
+  }
+  index = { at: Date.now(), units, customers };
+  console.log(`[on-rent] ${units.length} units out on rent across ${customers.size} customers`);
+}
+
+function refresh() {
+  if (!loading) loading = load().catch((e) => { console.error('[on-rent] refresh failed:', e.message); }).finally(() => { loading = null; });
+  return loading;
+}
+// First load waits; after that searches use the current list and a stale
+// list is refreshed in the background.
+async function ensure() {
+  if (!index.at) { await refresh(); return; }
+  if (Date.now() - index.at >= REFRESH_MS) refresh();
+}
+
+const STOP = new Set(['LLC', 'INC', 'CORP', 'CO', 'THE', 'OF', 'AND', 'LTD', 'GROUP', 'COMPANY']);
+const words = (v) => s(v).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w));
+
+// Customers whose name contains every word typed (in any order), best first.
+async function search(query) {
+  if (!process.env.POR_API_KEY) return { ok: false, error: 'POR not configured' };
+  await ensure();
+  if (!index.at) return { ok: false, error: "Couldn't load equipment from POR. Try again in a minute." };
+  const q = words(query);
+  if (!q.length || s(query).length < 3) return { ok: true, customers: [], asOf: new Date(index.at).toISOString() };
+  const hits = [];
+  for (const [name, list] of index.customers) {
+    const w = words(name);
+    if (q.every((t) => w.some((x) => x.startsWith(t)))) {
+      const exact = w.join(' ') === q.join(' ');
+      hits.push({ name, exact, units: list.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60) });
+    }
+  }
+  hits.sort((a, b) => (b.exact - a.exact) || (b.units.length - a.units.length));
+  return {
+    ok: true,
+    asOf: new Date(index.at).toISOString(),
+    customers: hits.slice(0, 5).map(({ name, units }) => ({
+      name,
+      units: units.map(({ name: n, asset, key, contract, dueBack }) => ({ name: n, asset, key, contract, dueBack })),
+    })),
+  };
+}
+
+function start() {
+  if (!process.env.POR_API_KEY) return;
+  setTimeout(() => refresh(), 90 * 1000);
+  setInterval(() => refresh(), REFRESH_MS);
+}
+
+module.exports = { search, start, _test: { assetFromKey, words, setIndex: (units) => {
+  const customers = new Map();
+  for (const u of units) { if (!customers.has(u.customer)) customers.set(u.customer, []); customers.get(u.customer).push(u); }
+  index = { at: Date.now(), units, customers };
+} } };

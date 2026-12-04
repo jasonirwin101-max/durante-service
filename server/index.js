@@ -111,4 +111,6 @@ app.listen(PORT, () => {
   // POR service calls -> service requests (12/4/2026). Preview mode unless
   // SERVICE_CALLS_SYNC=on. See services/porServiceCalls.js.
   require('./services/porServiceCalls').start();
+  // Customer equipment on rent for the new request form (12/4/2026).
+  require('./services/onRent').start();
 });
