@@ -186,11 +186,13 @@ function overlap(a, b) {
 }
 function scoreMatch(sr, c) {
   const why = []; let score = 0;
-  const li = (Array.isArray(c.LineItems) ? c.LineItems : [])[0] || {};
-  const key = s(li.Identifiers && li.Identifiers.Key);
-  const unit = assetFromKey(key).replace(/^0+/, '');
+  const items = Array.isArray(c.LineItems) ? c.LineItems : [];
+  const li = items[0] || {};
   let strong = false;
-  if (unit && assetsFromText(sr.Asset_Number).includes(unit)) { score += 6; strong = true; why.push('asset #' + assetFromKey(key)); }
+  // Check every unit on the service call, not just the first.
+  const wanted = assetsFromText(sr.Asset_Number);
+  const hit = items.map((x) => assetFromKey(x && x.Identifiers && x.Identifiers.Key)).find((a) => a && wanted.includes(a.replace(/^0+/, '') || '0'));
+  if (hit) { score += 6; strong = true; why.push('asset #' + hit); }
   const contact = firstContact(c);
   if (digits(sr.Contact_Phone).length === 10 && digits(sr.Contact_Phone) === digits(contact.phone)) { score += 3; strong = true; why.push('phone'); }
   const co = overlap(sr.Company_Name, c.PONumber);
