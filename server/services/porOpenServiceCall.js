@@ -67,8 +67,12 @@ async function setPoJob(id, customer, rentalContract) {
   const job = s(rentalContract) ? `From Cntr #${s(rentalContract).replace(/^#/, '')}` : '';
   if (!po && !job) return { ok: false, why: 'nothing to set' };
   const before = await readPoJob(id);
-  const done = (r) => (!po || r.po.toUpperCase() === po.toUpperCase()) && (!job || r.job === job);
-  if (done(before)) return { ok: true, already: true, po, job };
+  // POR may have cut a long customer name to fit, so a start of it counts.
+  const done = (r) => (!po || (!!r.po && po.toUpperCase().startsWith(r.po.toUpperCase()))) && (!job || r.job === job);
+  if (done(before)) {
+    console.log(`[po-job] ${id}: PO Number "${before.po}", Job Number "${before.job}" already in POR`);
+    return { ok: true, already: true, po, job };
+  }
   const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
   const wo = (Array.isArray(g.data) ? g.data[0] : g.data) || {};
   // Only the values being set (a blank never clears what's there).
@@ -168,14 +172,32 @@ async function openServiceCall(srId, byName) {
       `Service request ${srId}, opened from the service dashboard by ${byName}.`,
     ].filter(Boolean).join('\n'),
   };
-  let r = await porJson('POST', '/workOrders', body);
-  if (r.status === 400) {
-    // "$Field: Exceed maximum length of N": trim that field and try once more.
-    const m = /\$(\w+): Exceed maximum length of (\d+)/i.exec(JSON.stringify(r.data || ''));
-    if (m && typeof body[m[1]] === 'string') {
-      body[m[1]] = body[m[1]].slice(0, Number(m[2]));
-      r = await porJson('POST', '/workOrders', body);
+  // PO Number / Job Number: POR ignores them on an update (log 12/4/2026),
+  // so they're also sent with the new service call. If POR refuses the extra
+  // fields, it's opened without them.
+  const poJob = Object.fromEntries(Object.entries({
+    CustomerPurchaseOrder: cleanCustomer(sr.Company_Name),
+    CustomerJobNumber: unit.contract ? `From Cntr #${s(unit.contract).replace(/^#/, '')}` : '',
+  }).filter(([, v]) => v));
+  // "$Field: Exceed maximum length of N": trim that field (top level or in
+  // AdditionalFields) and try once more.
+  const post = async (b) => {
+    let res = await porJson('POST', '/workOrders', b);
+    const m = res.status === 400 && /\$(\w+): Exceed maximum length of (\d+)/i.exec(JSON.stringify(res.data || ''));
+    if (m) {
+      const n = Number(m[2]);
+      let trimmed = false;
+      if (typeof b[m[1]] === 'string') { b[m[1]] = b[m[1]].slice(0, n).trim(); trimmed = true; }
+      if (b.AdditionalFields && typeof b.AdditionalFields[m[1]] === 'string') { b.AdditionalFields[m[1]] = b.AdditionalFields[m[1]].slice(0, n).trim(); trimmed = true; }
+      if (trimmed) res = await porJson('POST', '/workOrders', b);
     }
+    return res;
+  };
+  const withPoJob = { ...body, AdditionalFields: { ...poJob }, ...(poJob.CustomerPurchaseOrder ? { PONumber: poJob.CustomerPurchaseOrder } : {}) };
+  let r = await post(withPoJob);
+  if (r.status === 400) {
+    console.warn(`[po-job] ${srId}: POR refused the service call with PO/Job (${porReason(r)}); opening it without them`);
+    r = await post({ ...body });
   }
   if (r.status < 200 || r.status >= 300) {
     const why = porReason(r);
@@ -203,7 +225,7 @@ async function openServiceCall(srId, byName) {
   try {
     const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
     const w = g.data || {};
-    console.log(`[open-service-call] ${srId} -> ${id} by ${byName}: unit ${unit.key} (stock ${unit.stockId}) from ${unit.contract} | POR shows Type=${JSON.stringify(w.Type)} StockName=${JSON.stringify(w.StockName)} CustomerId=${JSON.stringify(w.CustomerId)} Status=${JSON.stringify(w.Status)}`);
+    console.log(`[open-service-call] ${srId} -> ${id} by ${byName}: unit ${unit.key} (stock ${unit.stockId}) from ${unit.contract} | POR shows Type=${JSON.stringify(w.Type)} StockName=${JSON.stringify(w.StockName)} CustomerId=${JSON.stringify(w.CustomerId)} Status=${JSON.stringify(w.Status)} RelatedContractId=${JSON.stringify(w.RelatedContractId)} AF=${JSON.stringify(w.AdditionalFields || null).slice(0, 200)}`);
   } catch (e) {
     console.log(`[open-service-call] ${srId} -> ${id} by ${byName} (read-back failed: ${e.message})`);
   }

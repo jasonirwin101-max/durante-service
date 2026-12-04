@@ -260,7 +260,6 @@ async function run({ forceMode } = {}) {
   // Assigned tech: follow changes made in POR (12/4/2026).
   if (m === 'on') {
     try { await require('./porAssign').syncFromPor(); } catch (e) { console.error('[assign<-POR] failed:', e.message); }
-    try { await require('./porOpenServiceCall').backfillPoJob(); } catch (e) { console.error('[po-job] failed:', e.message); }
   }
   lastRun = { at: new Date().toISOString(), ...out };
   const list = m === 'on' ? out.created.map((x) => `${x.srId}<-${x.por}`) : out.wouldCreate.map((x) => x.por);
