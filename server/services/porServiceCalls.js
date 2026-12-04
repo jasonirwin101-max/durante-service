@@ -115,10 +115,6 @@ function assetFromKey(key) {
   const i = k.lastIndexOf('#');
   return i >= 0 ? s(k.slice(i + 1)) : k;
 }
-// Every asset number written on a request ("#100344 #100269", "0399").
-function assetsFromText(v) {
-  return (s(v).match(/\d{3,}/g) || []).map((d) => d.replace(/^0+/, '') || '0');
-}
 function equipment(c, wo) {
   const li = (Array.isArray(c.LineItems) ? c.LineItems : [])[0] || {};
   const name = s(pick(li, ['Name', 'ItemName', 'Description', 'StockName'])) || s(wo && wo.StockName);
@@ -168,55 +164,6 @@ function toServiceRequest(c, wo, srId, now) {
   };
 }
 
-// ---- Match open dashboard requests to open POR service calls (12/4/2026) ----
-// Log-only suggestions for requests that have no POR_Work_Order yet, so the
-// office can link them by hand. Scores: asset (number after # in the POR key) 6, phone 3,
-// customer name 3 (or 2 partial), contact name 1, equipment words 1,
-// opened within 1 day 2 (3 days 1). Needs an asset, phone or customer match.
-const norm = (v) => s(v).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const alnum = (v) => s(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
-const digits = (v) => s(v).replace(/\D/g, '').slice(-10);
-const STOP = new Set(['LLC', 'INC', 'CORP', 'CO', 'THE', 'OF', 'AND', 'GROUP', 'SERVICES', 'SERVICE', 'CONSTRUCTION', 'CONTRACTING', 'COMPANY']);
-const words = (v) => new Set(norm(v).split(' ').filter((w) => w.length > 2 && !STOP.has(w)));
-function overlap(a, b) {
-  const A = words(a), B = words(b);
-  if (!A.size || !B.size) return 0;
-  let n = 0; for (const w of A) if (B.has(w)) n++;
-  return n / Math.min(A.size, B.size);
-}
-function scoreMatch(sr, c) {
-  const why = []; let score = 0;
-  const items = Array.isArray(c.LineItems) ? c.LineItems : [];
-  const li = items[0] || {};
-  let strong = false;
-  // Check every unit on the service call, not just the first.
-  const wanted = assetsFromText(sr.Asset_Number);
-  const hit = items.map((x) => assetFromKey(x && x.Identifiers && x.Identifiers.Key)).find((a) => a && wanted.includes(a.replace(/^0+/, '') || '0'));
-  if (hit) { score += 6; strong = true; why.push('asset #' + hit); }
-  const contact = firstContact(c);
-  if (digits(sr.Contact_Phone).length === 10 && digits(sr.Contact_Phone) === digits(contact.phone)) { score += 3; strong = true; why.push('phone'); }
-  const co = overlap(sr.Company_Name, c.PONumber);
-  if (co >= 0.99) { score += 3; strong = true; why.push('customer'); } else if (co >= 0.5) { score += 2; strong = true; why.push('customer (partial)'); }
-  if (contact.name && overlap(sr.Contact_Name, contact.name) >= 0.99) { score += 1; why.push('contact'); }
-  if (overlap(sr.Equipment_Description, li.Name) >= 0.5) { score += 1; why.push('equipment'); }
-  const d = Math.abs(new Date(sr.Submitted_On).getTime() - new Date(c.CreatedDateTime || c.StartDateTime || 0).getTime()) / 864e5;
-  if (d <= 1) { score += 2; why.push('same day'); } else if (d <= 3) { score += 1; why.push('within 3 days'); }
-  return { score: strong ? score : 0, why };
-}
-function suggestLinks(calls, active, linked) {
-  const open = active.filter((r) => !s(r.POR_Work_Order) && !/complete|cancel|cannot/i.test(s(r.Current_Status)));
-  const free = calls.filter((c) => !linked.has(s(pick(c, ['Id', 'Name'])).toLowerCase()));
-  const lines = [];
-  for (const sr of open) {
-    const ranked = free.map((c) => ({ c, ...scoreMatch(sr, c) })).filter((x) => x.score >= 3).sort((a, b) => b.score - a.score).slice(0, 2);
-    const head = `${sr.SR_ID} (${s(sr.Company_Name)}; ${s(sr.Equipment_Description).slice(0, 40)}${sr.Asset_Number ? '; asset ' + s(sr.Asset_Number) : ''})`;
-    if (!ranked.length) { lines.push(`${head} -> no likely POR service call`); continue; }
-    lines.push(`${head} -> ` + ranked.map((x) => `${s(pick(x.c, ['Id', 'Name']))} ${s(x.c.PONumber).replace(/[\s,;.]+$/, '')} [score ${x.score}: ${x.why.join(', ')}]`).join('  OR  '));
-  }
-  return { open: open.length, lines };
-}
-let suggestionsLogged = false;
-
 let running = false;
 let lastRun = null;
 
@@ -235,16 +182,6 @@ async function run({ forceMode } = {}) {
     const linked = new Set([...active, ...done].map((r) => s(r.POR_Work_Order).toLowerCase()).filter(Boolean));
     const start = startAt().getTime();
     let shapeLogged = false;
-    // Once per server start: suggest POR service calls for open dashboard
-    // requests that aren't linked yet (log only; link them by hand).
-    if (!suggestionsLogged) {
-      suggestionsLogged = true;
-      try {
-        const sug = suggestLinks(calls, active, linked);
-        console.log(`[service-calls] link suggestions for ${sug.open} open request(s) with no POR service call linked:`);
-        for (const l of sug.lines) console.log(`[service-calls]   ${l}`);
-      } catch (e) { console.error('[service-calls] suggestions failed:', e.message); }
-    }
     // Preview only: show how the newest open service call would map, even if
     // it is older than the start time, so the field mapping can be checked
     // before turning the sync on. Logged only, never created.
@@ -343,4 +280,4 @@ function start() {
   setInterval(() => run().catch(() => {}), every);
 }
 
-module.exports = { start, run, status: () => ({ mode: mode(), start: startAt().toISOString(), lastRun }), _test: { toServiceRequest, isServiceCall, suggestLinks, scoreMatch } };
+module.exports = { start, run, status: () => ({ mode: mode(), start: startAt().toISOString(), lastRun }), _test: { toServiceRequest, isServiceCall } };
