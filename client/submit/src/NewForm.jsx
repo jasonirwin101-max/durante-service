@@ -290,7 +290,7 @@ export default function NewForm() {
               selectedAsset={form.assetUnknown ? '' : form.assetNumber}
               onStaff={name => { if (!form.submitterName) selectSubmitterName(name) }}
               onPick={unit => {
-                setForm(f => ({ ...f, equipmentDescription: unit.name, assetNumber: unit.asset || unit.key, assetUnknown: false }))
+                setForm(f => ({ ...f, equipmentDescription: unit.name, assetNumber: unit.key || unit.asset, assetUnknown: false }))
                 setErrors(e => ({ ...e, equipmentDescription: '', assetNumber: '' }))
               }}
             />
@@ -305,7 +305,7 @@ export default function NewForm() {
                   value={form.assetUnknown ? '' : form.assetNumber}
                   disabled={form.assetUnknown}
                   onChange={e => update('assetNumber', e.target.value)}
-                  placeholder={form.assetUnknown ? 'Not sure / not listed' : 'Numbers after the # (e.g. 100036)'}
+                  placeholder={form.assetUnknown ? 'Not sure / not listed' : 'Full asset number (e.g. 140-15#0257)'}
                   className={`w-full min-h-[44px] px-3 border rounded-lg text-base focus:ring-2 focus:ring-[#D42027] focus:border-[#D42027] outline-none transition-colors disabled:bg-gray-100 ${
                     errors.assetNumber ? 'border-red-400 bg-red-50' : 'border-gray-300'
                   }`}
@@ -505,13 +505,13 @@ function OnRentLookup({ api, companyName, submitters, submitterName, selectedAss
               <p className="px-3 pt-2 text-xs font-bold uppercase tracking-wide text-gray-500">{c.name} · {c.units.length} on rent</p>
               <ul className="divide-y divide-gray-100">
                 {c.units.map(u => {
-                  const picked = selectedAsset && selectedAsset === (u.asset || u.key)
+                  const picked = selectedAsset && selectedAsset === (u.key || u.asset)
                   return (
                     <li key={c.name + u.key + u.contract}>
                       <button type="button" onClick={() => onPick(u)}
                         className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 hover:bg-red-50 ${picked ? 'bg-red-50' : ''}`}>
                         <span className="text-sm text-gray-900">
-                          <span className="font-mono font-bold text-[#D42027] mr-2">{u.asset || u.key || '—'}</span>{u.name}
+                          <span className="font-mono font-bold text-[#D42027] mr-2">{u.key || u.asset || '—'}</span>{u.name}
                           {u.calledOff && <span className="ml-2 inline-block text-[11px] font-semibold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 rounded px-1.5 py-0.5 align-middle">Called off rent</span>}
                         </span>
                         <span className="text-xs text-gray-500 shrink-0">{picked ? 'Selected' : `Contract ${u.contract}`}</span>

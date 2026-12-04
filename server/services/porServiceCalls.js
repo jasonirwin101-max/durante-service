@@ -130,7 +130,7 @@ function toServiceRequest(c, wo, srId, now) {
   const problem = s(c.ContractInformation) || s(wo && (wo.ReportedIssue || wo.Complaint)) || s(c.Notes);
   const notes = [
     `Created automatically from POR service call ${id}.`,
-    equip.key ? `POR unit key: ${equip.key}.` : 'No unit on the POR service call yet.',
+    equip.key ? '' : 'No unit on the POR service call yet.',
     contact.email ? `POR contact email: ${contact.email} (not emailed; add it to Contact Email if the customer should get updates).` : '',
   ].filter(Boolean).join(' ');
   return {
@@ -142,7 +142,7 @@ function toServiceRequest(c, wo, srId, now) {
     Contact_Email: '',
     Site_Address: siteAddress(c),
     Customers_Need: 'Service call',
-    Asset_Number: equip.asset,
+    Asset_Number: equip.key,  // full POR key, e.g. 140-15#0257 (Jason 12/4: last digits can repeat)
     Unit_Number: '',
     Equipment_Description: equip.name,
     Problem_Description: problem,
