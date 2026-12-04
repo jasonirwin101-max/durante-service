@@ -40,6 +40,96 @@ function porReason(r) {
   return String(msg || '').split('Request:')[0].replace(/[A-Za-z0-9_\-]{32,}/g, '[long value]').trim().slice(0, 200);
 }
 
+// PO Number = the customer, Job Number = "From Cntr #<rental contract>", the
+// way the office fills in POR's service calls by hand (Jason 12/4/2026).
+// POR's API spec lists PO Number and Customer Job Number as read-only on
+// contracts and leaves them out of the work order create/update, so this
+// tries the work order's AdditionalFields (the spec's own example has a
+// purchase order there) and then the contract, checks what POR kept, and
+// logs it. It never fails the service call. Search the logs for [po-job].
+const cleanCustomer = (v) => s(v).replace(/[\s,;.\-]+$/, '');
+async function readPoJob(id) {
+  const out = { po: '', job: '', woAF: null, cAF: null };
+  try {
+    const c = await porJson('GET', `/contracts/${encodeURIComponent(id)}`);
+    const d = Array.isArray(c.data) ? c.data[0] : c.data;
+    if (c.status >= 200 && c.status < 300 && d) {
+      const af = d.AdditionalFields || {};
+      out.cAF = af;
+      out.po = s(d.PONumber) || s(af.CustomerPurchaseOrder);
+      out.job = s(af.CustomerJobNumber);
+    }
+  } catch { /* logged by caller */ }
+  return out;
+}
+async function setPoJob(id, customer, rentalContract) {
+  const po = cleanCustomer(customer);
+  const job = s(rentalContract) ? `From Cntr #${s(rentalContract).replace(/^#/, '')}` : '';
+  if (!po && !job) return { ok: false, why: 'nothing to set' };
+  const before = await readPoJob(id);
+  const done = (r) => (!po || r.po.toUpperCase() === po.toUpperCase()) && (!job || r.job === job);
+  if (done(before)) return { ok: true, already: true, po, job };
+  const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
+  const wo = (Array.isArray(g.data) ? g.data[0] : g.data) || {};
+  // Only the values being set (a blank never clears what's there).
+  const only = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+  const tries = [
+    ['workOrders', { AdditionalFields: only({ CustomerPurchaseOrder: po, CustomerJobNumber: job }) }],
+    ['workOrders', { AdditionalFields: only({ PONumber: po, purchaseOrderNumber: po, PurchaseOrderNumber: po, JobNumber: job, CustomerJobNumber: job }) }],
+    ['workOrders', only({ PONumber: po, CustomerJobNumber: job })],
+    ['contracts', { AdditionalFields: only({ CustomerPurchaseOrder: po, CustomerJobNumber: job }) }],
+  ];
+  const results = [];
+  for (const [route, body] of tries) {
+    let r;
+    try { r = await porJson('PATCH', `/${route}/${encodeURIComponent(id)}`, body); } catch (e) { results.push(`${route} ${e.message}`); continue; }
+    results.push(`${route} ${Object.keys(body.AdditionalFields || body).join('+')} HTTP ${r.status}${r.status >= 300 ? ' ' + porReason(r) : ''}`);
+    if (r.status < 200 || r.status >= 300) continue;
+    // Safety: put the Operation / tech back if POR moved them.
+    if (route === 'workOrders') {
+      const a = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
+      const w = (Array.isArray(a.data) ? a.data[0] : a.data) || {};
+      const fix = {};
+      if (wo.Operation != null && JSON.stringify(w.Operation) !== JSON.stringify(wo.Operation)) fix.Operation = wo.Operation;
+      if (wo.AssignedRemoteUserId != null && s(w.AssignedRemoteUserId) !== s(wo.AssignedRemoteUserId)) fix.AssignedRemoteUserId = wo.AssignedRemoteUserId;
+      if (Object.keys(fix).length) await porJson('PATCH', `/workOrders/${encodeURIComponent(id)}`, fix);
+    }
+    const after = await readPoJob(id);
+    if (done(after)) {
+      console.log(`[po-job] ${id}: PO Number "${po}", Job Number "${job}" set (${results.join('; ')})`);
+      return { ok: true, po, job };
+    }
+  }
+  const last = await readPoJob(id);
+  const woAfter = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`).catch(() => ({}));
+  const wAF = ((Array.isArray(woAfter.data) ? woAfter.data[0] : woAfter.data) || {}).AdditionalFields;
+  console.warn(`[po-job] ${id}: POR didn't keep PO "${po}" / Job "${job}". Tries: ${results.join('; ')} | contract now PO=${JSON.stringify(last.po)} Job=${JSON.stringify(last.job)} AF keys=${JSON.stringify(Object.keys(last.cAF || {}))} | work order AF=${JSON.stringify(wAF || null).slice(0, 300)}`);
+  return { ok: false, po, job };
+}
+
+// Service calls opened from the dashboard before this existed (r16964), and
+// any linked one with a blank PO: tried once per server start.
+const poJobTried = new Set();
+async function backfillPoJob() {
+  if (!process.env.POR_API_KEY) return;
+  const all = await sheets.getAllServiceRequests();
+  for (const sr of all) {
+    const id = s(sr.POR_Work_Order);
+    if (!id || poJobTried.has(id) || /complete|cancel|cannot/i.test(s(sr.Current_Status))) continue;
+    if (/^por$/i.test(s(sr.Submitter_Name))) continue;  // imported from POR: the office already filled them
+    poJobTried.add(id);
+    try {
+      const now = await readPoJob(id);
+      if (now.po && now.job) continue;
+      const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
+      const wo = (Array.isArray(g.data) ? g.data[0] : g.data) || {};
+      await setPoJob(id, now.po ? '' : sr.Company_Name, now.job ? '' : s(wo.RelatedContractId));
+    } catch (e) {
+      console.error(`[po-job] ${id}: ${e.message}`);
+    }
+  }
+}
+
 async function openServiceCall(srId, byName) {
   if (!process.env.POR_API_KEY) return { ok: false, error: 'POR is not set up for this app.' };
   const sr = await sheets.getServiceRequestById(srId);
@@ -106,6 +196,9 @@ async function openServiceCall(srId, byName) {
     Customer_Notified: 'FALSE', Submitter_Notified: 'FALSE', SMS_Sent: 'FALSE', Email_Sent: 'FALSE',
   }).catch((e) => console.error('[open-service-call] history failed:', e.message));
 
+  // PO Number and Job Number, like the office does by hand.
+  try { await setPoJob(id, sr.Company_Name, unit.contract); } catch (e) { console.error(`[po-job] ${id}: ${e.message}`); }
+
   // Read it back so the log shows what POR kept.
   try {
     const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`);
@@ -117,4 +210,4 @@ async function openServiceCall(srId, byName) {
   return { ok: true, id, unit: { key: unit.key, name: unit.name, contract: unit.contract } };
 }
 
-module.exports = { openServiceCall };
+module.exports = { openServiceCall, setPoJob, backfillPoJob };

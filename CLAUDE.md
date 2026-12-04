@@ -511,3 +511,9 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - Dashboard loads GET /api/auth/techs?app=assign; the server filters active Techs-tab people by that list (people.assignableTest, matched by email or name). Until the list exists everyone active shows, as before.
 - It is not one of the Techs tab lists: people.js leaves it out of the Techs tab sync, and peopleClient skips lists the People page doesn't have yet, so either side can deploy first.
 - A request already assigned to someone not on the list still shows that name in its dropdown.
+
+## PO Number and Job Number on service calls (12/4/2026)
+- Jason: PO Number = the customer, Job Number = "From Cntr #<rental contract>", the way the office fills service calls in POR.
+- porOpenServiceCall.setPoJob runs after "Open service call in POR". POR's API spec has PO Number and Customer Job Number read-only on contracts and missing from the work order update, so it tries the work order's AdditionalFields (CustomerPurchaseOrder / CustomerJobNumber, then other key names), then plain fields, then the contract; checks GET /contracts/:id after each; restores the Operation and tech if POR moved them; never fails the open. Blank values are never sent, so nothing is cleared.
+- backfillPoJob runs after each import (SERVICE_CALLS_SYNC=on): linked open requests not imported from POR (Submitter not "POR") with a blank PO or Job Number, once per server start (covers r16964).
+- Logs: search Railway for [po-job]. A "didn't keep" line shows every try, POR's answers and the fields POR has, for the next step.
