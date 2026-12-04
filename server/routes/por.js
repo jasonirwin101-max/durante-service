@@ -66,4 +66,17 @@ router.delete('/link/:srId', requireRole('Manager'), async (req, res) => {
   }
 });
 
+// POR service calls -> service requests (12/4/2026), Manager only.
+// GET  /api/por/service-calls          last run + settings
+// POST /api/por/service-calls/preview  list what would be created (creates nothing)
+// POST /api/por/service-calls/run      run now in the current mode
+const serviceCalls = require('../services/porServiceCalls');
+router.get('/service-calls', requireRole('Manager'), (req, res) => res.json(serviceCalls.status()));
+router.post('/service-calls/preview', requireRole('Manager'), async (req, res) => {
+  res.json(await serviceCalls.run({ forceMode: 'preview' }));
+});
+router.post('/service-calls/run', requireRole('Manager'), async (req, res) => {
+  res.json(await serviceCalls.run());
+});
+
 module.exports = router;

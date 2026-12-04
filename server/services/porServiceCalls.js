@@ -1,0 +1,231 @@
+// POR service calls -> service requests (Jason, 12/4/2026).
+//
+// Service calls are R-contracts in POR on the "service call" customer account
+// (contract status "Service Call"; their work orders are Type "Internal
+// Service", which is why the Repair Tracker skips them). Every few minutes
+// this looks for open service calls opened since SERVICE_CALLS_START that are
+// not yet linked to a service request (POR_Work_Order column, active or
+// completed) and creates one for each, linked to its r-number.
+//
+// Notifications: office only. The request is created with no customer email,
+// SMS_Consent "No", and Submitter "POR" (no phone, no derivable email), so the
+// existing rules send nothing to a customer or submitter. service@ gets the
+// usual new-request email and the alert list gets the usual text.
+//
+// SERVICE_CALLS_SYNC:  off | preview (default) | on
+//   preview: logs what it would create, creates nothing.
+// SERVICE_CALLS_START: only service calls created at/after this time
+//   (default 2026-12-04 12:00 PM ET, "from now on").
+// SERVICE_CALLS_EVERY_MIN: how often to check (default 10).
+
+const sheets = require('./sheets');
+const { generateSrId } = require('../utils/idGenerator');
+const { STATUSES } = require('../utils/statusFlow');
+
+const POR_BASE = 'https://api.pointofrental.com/v1/apikey';
+const TIMEOUT = Number(process.env.POR_TIMEOUT_MS || 60 * 1000);
+const mode = () => String(process.env.SERVICE_CALLS_SYNC || 'preview').trim().toLowerCase();
+const startAt = () => new Date(process.env.SERVICE_CALLS_START || '2026-12-04T12:00:00-05:00');
+
+const headers = () => ({ 'X-API-Key': process.env.POR_API_KEY, 'Content-Type': 'application/json' });
+const s = (v) => (v == null ? '' : String(v)).trim();
+function pick(o, keys) {
+  for (const k of keys) if (o && o[k] != null && s(o[k]) !== '') return o[k];
+  return null;
+}
+
+function isServiceCall(c) {
+  return /service\s*call/i.test(s(c.ContractStatus)) || /^service\s*call/i.test(s(c.CustomerName));
+}
+
+async function porGet(path, extraHeaders = {}) {
+  const res = await fetch(`${POR_BASE}${path}`, { headers: { ...headers(), ...extraHeaders }, signal: AbortSignal.timeout(TIMEOUT) });
+  if (!res.ok) throw new Error(`POR ${path.split('?')[0]} HTTP ${res.status}`);
+  return res.json();
+}
+
+// Every open R-contract that is a service call. Also returns the distinct
+// ContractStatus values seen on open R-contracts, for the log.
+async function listOpenServiceCalls() {
+  const out = []; const statuses = new Map();
+  for (let page = 1; page <= 500; page++) {
+    const data = await porGet('/contracts', { 'x-paging': JSON.stringify({ page, pageSize: 100 }) });
+    const rows = Array.isArray(data) ? data : (data && (data.Data || data.data)) || [];
+    for (const c of rows) {
+      const id = s(pick(c, ['Id', 'Name']));
+      if (!/^r/i.test(id) || s(c.Status).toLowerCase() !== 'open') continue;
+      const cs = s(c.ContractStatus) || '(none)';
+      statuses.set(cs, (statuses.get(cs) || 0) + 1);
+      if (isServiceCall(c)) out.push(c);
+    }
+    if (rows.length < 100) break;
+  }
+  return { calls: out, statuses };
+}
+
+// ---- field mapping (tolerant: POR's nested shapes vary) ----
+function firstContact(c) {
+  const list = Array.isArray(c.Contacts) ? c.Contacts : [];
+  const x = list[0] || {};
+  const name = s(pick(x, ['Name', 'FullName', 'ContactName'])) || [s(x.FirstName), s(x.LastName)].filter(Boolean).join(' ');
+  let phone = s(pick(x, ['Phone', 'MobilePhone', 'CellPhone', 'PhoneNumber', 'WorkPhone']));
+  if (!phone && Array.isArray(x.Phones) && x.Phones[0]) phone = s(pick(x.Phones[0], ['Number', 'Phone', 'Value']));
+  let email = s(pick(x, ['Email', 'EmailAddress']));
+  if (!email && Array.isArray(x.Emails) && x.Emails[0]) email = s(pick(x.Emails[0], ['Address', 'Email', 'Value']));
+  return { name, phone, email };
+}
+function siteAddress(c) {
+  const list = Array.isArray(c.Addresses) ? c.Addresses : [];
+  const score = (a) => /job|site|ship|deliver/i.test(s(a.Type || a.AddressType || a.Name)) ? 0 : 1;
+  const a = list.slice().sort((x, y) => score(x) - score(y))[0];
+  if (!a) return '';
+  const line = [pick(a, ['Line1', 'Address1', 'Street', 'Address']), pick(a, ['Line2', 'Address2'])].map(s).filter(Boolean).join(' ');
+  const cityLine = [s(pick(a, ['City'])), [s(pick(a, ['State', 'Province'])), s(pick(a, ['Zip', 'PostalCode', 'ZipCode']))].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [line, cityLine].filter(Boolean).join(', ');
+}
+function equipment(c, wo) {
+  const li = (Array.isArray(c.LineItems) ? c.LineItems : [])[0] || {};
+  const name = s(pick(li, ['Name', 'ItemName', 'Description', 'StockName'])) || s(wo && wo.StockName);
+  const key = s(pick(li, ['Key', 'KeyNumber'])) || s(li.Identifiers && pick(li.Identifiers, ['Key', 'KeyNumber']));
+  return { name, key };
+}
+
+function toServiceRequest(c, wo, srId, now) {
+  const id = s(pick(c, ['Id', 'Name']));
+  const contact = firstContact(c);
+  const equip = equipment(c, wo);
+  const customer = s(c.PONumber) || s(c.CustomerName);
+  const problem = s(c.ContractInformation) || s(wo && (wo.ReportedIssue || wo.Complaint)) || s(c.Notes);
+  const notes = [
+    `Created automatically from POR service call ${id}.`,
+    contact.email ? `POR contact email: ${contact.email} (not emailed; add it to Contact Email if the customer should get updates).` : '',
+  ].filter(Boolean).join(' ');
+  return {
+    SR_ID: srId,
+    Submitted_On: now,
+    Company_Name: customer,
+    Contact_Name: contact.name,
+    Contact_Phone: contact.phone,
+    Contact_Email: '',
+    Site_Address: siteAddress(c),
+    Customers_Need: 'Service call',
+    Asset_Number: equip.key,
+    Unit_Number: '',
+    Equipment_Description: equip.name,
+    Problem_Description: problem,
+    Submitter_Name: 'POR',
+    Submitter_Phone: '',
+    Photo_1: '', Photo_2: '', Photo_3: '', Photo_4: '',
+    Assigned_Tech: '',
+    Current_Status: STATUSES.RECEIVED,
+    Status_Updated_At: now,
+    Status_Updated_By: 'POR',
+    ETA: '', Scheduled_Date: '', Tech_Notes: '', Completion_Photo_URL: '',
+    Tracking_URL: `${process.env.BASE_URL}/track/${srId}`,
+    Satisfaction_Rating: '', Escalation_Flag: 'FALSE', PDF_Report_URL: '',
+    Internal_Notes: notes,
+    Operator_Issue: 'FALSE', Customer_Charged: 'FALSE', Amount_Charged: '', Service_Completed: 'FALSE',
+    SMS_Consent: 'No',
+    POR_Work_Order: id,
+    Escalation_Sent: 'FALSE',
+  };
+}
+
+let running = false;
+let lastRun = null;
+
+async function run({ forceMode } = {}) {
+  const m = forceMode || mode();
+  if (m === 'off') return { mode: m, skipped: 'SERVICE_CALLS_SYNC is off' };
+  if (!process.env.POR_API_KEY) return { mode: m, skipped: 'POR_API_KEY not set' };
+  if (running) return { mode: m, skipped: 'already running' };
+  running = true;
+  const out = { mode: m, start: startAt().toISOString(), open: 0, sinceStart: 0, alreadyLinked: 0, created: [], wouldCreate: [], errors: [] };
+  try {
+    const { calls, statuses } = await listOpenServiceCalls();
+    out.open = calls.length;
+    out.contractStatuses = Object.fromEntries(statuses);
+    const [active, done] = await Promise.all([sheets.getAllServiceRequests(), sheets.getAllCompletedRequests().catch(() => [])]);
+    const linked = new Set([...active, ...done].map((r) => s(r.POR_Work_Order).toLowerCase()).filter(Boolean));
+    const start = startAt().getTime();
+    let shapeLogged = false;
+    for (const c of calls) {
+      const id = s(pick(c, ['Id', 'Name']));
+      const created = new Date(c.CreatedDateTime || c.StartDateTime || 0).getTime();
+      if (!(created >= start)) continue;
+      out.sinceStart++;
+      if (linked.has(id.toLowerCase())) { out.alreadyLinked++; continue; }
+      let wo = null;
+      try { wo = await porGet(`/workOrders/${encodeURIComponent(id)}`); } catch (e) { /* contract fields are enough */ }
+      if (wo && /internal\s*(repair|maintenance)/i.test(s(wo.Type))) continue; // a repair, not a service call
+      if (!shapeLogged) {
+        shapeLogged = true;
+        const clip = (v) => JSON.stringify(v == null ? null : v).slice(0, 300);
+        console.log(`[service-calls] ${id} shape: Contacts=${clip(c.Contacts)} Addresses=${clip(c.Addresses)} LineItem0=${clip((c.LineItems || [])[0])} WO.Type=${clip(wo && wo.Type)}`);
+      }
+      if (m !== 'on') {
+        const sr = toServiceRequest(c, wo, '(preview)', new Date().toISOString());
+        out.wouldCreate.push({ por: id, company: sr.Company_Name, contact: sr.Contact_Name, phone: sr.Contact_Phone, site: sr.Site_Address, equipment: sr.Equipment_Description, problem: sr.Problem_Description });
+        continue;
+      }
+      try {
+        const srId = await generateSrId();
+        const now = new Date().toISOString();
+        const sr = toServiceRequest(c, wo, srId, now);
+        await sheets.appendServiceRequest(sr);
+        linked.add(id.toLowerCase());
+        const { fireNotifications } = require('./notifications');
+        const n = await fireNotifications(sr, STATUSES.RECEIVED).catch((e) => { console.error('[service-calls] notify failed:', e.message); return {}; });
+        await sheets.appendStatusHistory({
+          SR_ID: srId, Status: STATUSES.RECEIVED, Notes: `Created from POR service call ${id}`,
+          Updated_By: 'POR', Role: 'System', Timestamp: now,
+          Customer_Notified: n.customerNotified ? 'TRUE' : 'FALSE', Submitter_Notified: n.submitterNotified ? 'TRUE' : 'FALSE',
+          SMS_Sent: n.smsSent ? 'TRUE' : 'FALSE', Email_Sent: n.emailSent ? 'TRUE' : 'FALSE',
+        });
+        await alertOffice(sr);
+        out.created.push({ srId, por: id, company: sr.Company_Name });
+        console.log(`[service-calls] created ${srId} from POR ${id} (${sr.Company_Name})`);
+      } catch (e) {
+        out.errors.push(`${id}: ${e.message}`);
+        console.error(`[service-calls] ${id} failed: ${e.message}`);
+      }
+    }
+  } catch (e) {
+    out.errors.push(e.message);
+    console.error(`[service-calls] run failed: ${e.message}`);
+  } finally {
+    running = false;
+  }
+  lastRun = { at: new Date().toISOString(), ...out };
+  const list = m === 'on' ? out.created.map((x) => `${x.srId}<-${x.por}`) : out.wouldCreate.map((x) => x.por);
+  console.log(`[service-calls] ${m}: ${out.open} open service calls in POR, ${out.sinceStart} opened since ${out.start}, ${out.alreadyLinked} already linked, ` +
+    `${m === 'on' ? out.created.length + ' created' : out.wouldCreate.length + ' would be created'}${list.length ? ': ' + list.join(', ') : ''}` +
+    `${out.errors.length ? ' | errors: ' + out.errors.join('; ') : ''} | open R-contract statuses: ${JSON.stringify(out.contractStatuses || {})}`);
+  return out;
+}
+
+// Same immediate text alert the /submit form sends (Receives_SR_Alerts list).
+async function alertOffice(sr) {
+  try {
+    const { sendSMS } = require('./ringcentral');
+    const recipients = await sheets.getAlertRecipients();
+    const body = `Durante: NEW service request ${sr.SR_ID} from POR service call ${sr.POR_Work_Order}, ${sr.Company_Name}. ` +
+      `Equipment: ${sr.Equipment_Description}. View: ${sr.Tracking_URL}`;
+    for (const r of recipients) {
+      try { await sendSMS(r.phone, body); } catch (e) { console.error(`[service-calls] alert SMS failed for ${r.name}: ${e.message}`); }
+    }
+  } catch (e) {
+    console.error('[service-calls] alert dispatch error:', e.message);
+  }
+}
+
+function start() {
+  const m = mode();
+  const every = Math.max(2, Number(process.env.SERVICE_CALLS_EVERY_MIN || 10)) * 60 * 1000;
+  if (m === 'off') { console.log('[service-calls] off (SERVICE_CALLS_SYNC=off)'); return; }
+  console.log(`[service-calls] ${m} mode, every ${every / 60000} min, service calls opened since ${startAt().toISOString()}`);
+  setTimeout(() => run().catch(() => {}), 60 * 1000);
+  setInterval(() => run().catch(() => {}), every);
+}
+
+module.exports = { start, run, status: () => ({ mode: mode(), start: startAt().toISOString(), lastRun }), _test: { toServiceRequest, isServiceCall } };

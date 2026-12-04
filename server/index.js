@@ -107,4 +107,8 @@ app.listen(PORT, () => {
   startEscalationCron();
   startEscalation15MinCron();
   startDigestCron();
+
+  // POR service calls -> service requests (12/4/2026). Preview mode unless
+  // SERVICE_CALLS_SYNC=on. See services/porServiceCalls.js.
+  require('./services/porServiceCalls').start();
 });

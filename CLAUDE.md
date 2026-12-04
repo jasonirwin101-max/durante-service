@@ -479,3 +479,11 @@ black header with the logo, red rule, title in caps, Durante red #D42027 buttons
   "Unacknowledged service request: SR, Company", "Escalation: N overdue service requests",
   "Service daily digest: N open requests", "Customer rating: SR, 5/5 stars").
 - Not changed: the Safety Training emails (routes/safety.js) keep their own certificate design.
+
+## POR service calls become service requests (12/4/2026)
+Service calls are R-contracts in POR on the "service call" customer account (contract status "Service Call"; work order Type "Internal Service", which the Repair Tracker skips). server/services/porServiceCalls.js checks POR every 10 minutes and creates a service request for each open service call created since SERVICE_CALLS_START that is not already linked (POR_Work_Order on an active or completed request).
+- Mapping: Company_Name = PO Number (the real customer), contact and phone from the contract's first contact, Site_Address from its addresses, Equipment from the first line item, Problem from ContractInformation, POR_Work_Order = the r-number, Submitter "POR", Customers_Need "Service call".
+- Notifications: office only. Contact_Email blank and SMS_Consent "No", Submitter "POR" (no phone, no derivable email), so no customer or submitter messages. service@ gets the new-request email, the alert list gets the text. The POR contact email goes in Internal_Notes.
+- SERVICE_CALLS_SYNC: off | preview (default, logs only) | on. SERVICE_CALLS_START default 2026-12-04 12:00 PM ET. SERVICE_CALLS_EVERY_MIN default 10.
+- Manager endpoints: GET /api/por/service-calls, POST /api/por/service-calls/preview, POST /api/por/service-calls/run.
+- Logs: search Railway for [service-calls].
