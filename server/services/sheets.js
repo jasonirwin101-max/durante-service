@@ -30,6 +30,9 @@ const SR_COLS = {
   Phone_Resolution_Notes: 49,
   Resolved_By: 50,
   Escalation_Sent: 51,
+  // Last POR assigned tech seen or set (POR work order AssignedRemoteUserId,
+  // "none" = unassigned). services/porAssign.js, 12/4/2026.
+  POR_Assigned_Seen: 52,
 };
 
 const SR_HEADERS = Object.keys(SR_COLS);

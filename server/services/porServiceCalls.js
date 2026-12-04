@@ -19,6 +19,7 @@
 // SERVICE_CALLS_EVERY_MIN: how often to check (default 10).
 
 const sheets = require('./sheets');
+const porUsers = require('./porUsers');
 const { generateSrId } = require('../utils/idGenerator');
 const { STATUSES } = require('../utils/statusFlow');
 
@@ -52,6 +53,7 @@ async function listOpenServiceCalls() {
     const data = await porGet('/contracts', { 'x-paging': JSON.stringify({ page, pageSize: 100 }) });
     const rows = Array.isArray(data) ? data : (data && (data.Data || data.data)) || [];
     for (const c of rows) {
+      porUsers.learnContract(c);  // POR user ids + names (assigned techs)
       const id = s(pick(c, ['Id', 'Name']));
       if (!/^r/i.test(id) || s(c.Status).toLowerCase() !== 'open') continue;
       const cs = s(c.ContractStatus) || '(none)';
@@ -254,6 +256,10 @@ async function run({ forceMode } = {}) {
     console.error(`[service-calls] run failed: ${e.message}`);
   } finally {
     running = false;
+  }
+  // Assigned tech: follow changes made in POR (12/4/2026).
+  if (m === 'on') {
+    try { await require('./porAssign').syncFromPor(); } catch (e) { console.error('[assign<-POR] failed:', e.message); }
   }
   lastRun = { at: new Date().toISOString(), ...out };
   const list = m === 'on' ? out.created.map((x) => `${x.srId}<-${x.por}`) : out.wouldCreate.map((x) => x.por);

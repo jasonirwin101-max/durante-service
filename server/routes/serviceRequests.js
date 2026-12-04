@@ -432,8 +432,18 @@ router.patch('/:id', async (req, res) => {
       return res.status(400).json({ error: 'No valid fields to update' });
     }
 
+    // Assigned tech goes to the linked POR work order too (12/4/2026). The
+    // dashboard keeps the change either way; a POR problem comes back as
+    // porWarning for the office to see.
+    let porWarning = null, porUpdated = false;
+    if (updates.Assigned_Tech !== undefined && String(updates.Assigned_Tech || '') !== String(sr.Assigned_Tech || '') && sr.POR_Work_Order) {
+      const r = await require('../services/porAssign').pushAssignment(sr, updates.Assigned_Tech);
+      if (r.ok && r.seen) { updates.POR_Assigned_Seen = r.seen; porUpdated = true; }
+      if (!r.ok) porWarning = r.warning;
+    }
+
     await sheets.updateServiceRequestFields(req.params.id, updates);
-    res.json({ message: 'Service request updated', srId: req.params.id, updates });
+    res.json({ message: 'Service request updated', srId: req.params.id, updates, porUpdated, porWarning });
   } catch (err) {
     console.error('Update SR error:', err);
     res.status(500).json({ error: 'Failed to update service request' });

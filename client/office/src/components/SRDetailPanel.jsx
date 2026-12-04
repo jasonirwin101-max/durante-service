@@ -136,8 +136,10 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
     if (assignedTech === (sr?.Assigned_Tech || '')) return
     setTechSaving(true)
     try {
-      await api.patch(`/requests/${srId}`, { Assigned_Tech: assignedTech })
-      showMsg(`Assigned to ${assignedTech || 'nobody'}`)
+      const res = await api.patch(`/requests/${srId}`, { Assigned_Tech: assignedTech })
+      // The tech also goes to the linked POR work order (12/4/2026).
+      if (res.data?.porWarning) showMsg(res.data.porWarning, 'error')
+      else showMsg(`Assigned to ${assignedTech || 'nobody'}${res.data?.porUpdated ? ' (POR updated too)' : ''}`)
       await loadDetail()
       onUpdate()
     } catch (err) {

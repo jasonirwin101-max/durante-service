@@ -500,3 +500,8 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - POR's create API has no PO Number, contacts or job-site address (OpenAPI spec), so those are in the text; the office fills PO/contact in POR if wanted.
 - The new r-number is linked to the request right away; the importer also skips any work order whose Complaint/OtherComments says "Service request SR-...".
 - Office dashboard build: ../office-dashboard-dist-2026-12-04.zip (VITE_API_URL=https://durante-service-production.up.railway.app). Test on a separate Netlify site before replacing dashboard.duranteops.com.
+
+## Assigned tech both ways with POR (12/4/2026)
+- POR users: services/porUsers.js learns id + name from every contract the import reads (AdditionalFields.AssignedToId / AssignedToName). Names match the Techs tab ignoring case, accents and spaces.
+- Dashboard -> POR: PATCH /api/requests/:id with Assigned_Tech on a request linked to a POR work order sets the work order's AssignedRemoteUserId (services/porAssign.js pushAssignment, read back; the Operation is restored if it moved). The dashboard keeps the change either way; problems come back as porWarning.
+- POR -> dashboard: porAssign.syncFromPor() runs after each import (SERVICE_CALLS_SYNC=on, every 10 min). New ServiceRequests column POR_Assigned_Seen (col 52, "none" = unassigned) holds the POR assignee last seen or set; only a change since then moves the dashboard, and the first look only records it.
