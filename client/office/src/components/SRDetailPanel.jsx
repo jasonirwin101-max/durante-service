@@ -736,6 +736,8 @@ function PorWorkOrderSection({ srId, linkedWoNumber, canEdit, onChange, onError,
   const [unlinkSaving, setUnlinkSaving] = useState(false)
   const [linkedWo, setLinkedWo] = useState(null)
   const [linkedLoadError, setLinkedLoadError] = useState('')
+  const [opening, setOpening] = useState(false)
+  const [openError, setOpenError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -789,6 +791,24 @@ function PorWorkOrderSection({ srId, linkedWoNumber, canEdit, onChange, onError,
     }
   }
 
+  // Open a service call in POR for this request (12/4/2026). The server
+  // finds the unit from the asset number, opens it on the service call
+  // account and links the new r-number here.
+  async function handleOpenInPor() {
+    if (!window.confirm('Open a service call in POR for this request?')) return
+    setOpening(true)
+    setOpenError('')
+    try {
+      const res = await api.post(`/por/service-calls/open/${encodeURIComponent(srId)}`)
+      onSuccess(`Service call ${res.data.id} opened in POR`)
+      onChange()
+    } catch (err) {
+      setOpenError(err.response?.data?.error || "Couldn't open the service call in POR.")
+    } finally {
+      setOpening(false)
+    }
+  }
+
   async function handleUnlink() {
     setUnlinkSaving(true)
     try {
@@ -831,6 +851,15 @@ function PorWorkOrderSection({ srId, linkedWoNumber, canEdit, onChange, onError,
 
   return (
     <div className="space-y-2">
+      <button
+        onClick={handleOpenInPor}
+        disabled={opening}
+        className="w-full h-9 text-sm font-semibold text-white bg-[#181617] rounded hover:bg-black disabled:opacity-50"
+      >
+        {opening ? 'Opening in POR...' : 'Open service call in POR'}
+      </button>
+      {openError && <p className="text-sm text-red-600">{openError}</p>}
+      <p className="text-xs text-gray-400">Or link one that's already open:</p>
       <div className="flex gap-2">
         <input
           type="text"

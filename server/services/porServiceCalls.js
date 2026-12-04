@@ -165,6 +165,7 @@ function toServiceRequest(c, wo, srId, now) {
 }
 
 let running = false;
+let seenAccountId = null;
 let lastRun = null;
 
 async function run({ forceMode } = {}) {
@@ -177,6 +178,11 @@ async function run({ forceMode } = {}) {
   try {
     const { calls, statuses } = await listOpenServiceCalls();
     out.open = calls.length;
+    // The "service call" account id, for opening service calls from the dashboard.
+    const ids = new Map();
+    for (const c of calls) { const cid = s(c.CustomerId); if (cid) ids.set(cid, (ids.get(cid) || 0) + 1); }
+    const top = [...ids.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (top) seenAccountId = top[0];
     out.contractStatuses = Object.fromEntries(statuses);
     const [active, done] = await Promise.all([sheets.getAllServiceRequests(), sheets.getAllCompletedRequests().catch(() => [])]);
     const linked = new Set([...active, ...done].map((r) => s(r.POR_Work_Order).toLowerCase()).filter(Boolean));
@@ -210,6 +216,7 @@ async function run({ forceMode } = {}) {
       let wo = null;
       try { wo = await porGet(`/workOrders/${encodeURIComponent(id)}`); } catch (e) { /* contract fields are enough */ }
       if (wo && /internal\s*(repair|maintenance)/i.test(s(wo.Type))) continue; // a repair, not a service call
+      if (wo && /Service request SR-\d{4}-\d+/.test(s(wo.Complaint) + ' ' + s(wo.OtherComments))) { out.alreadyLinked++; continue; } // opened from the dashboard
       if (!shapeLogged) {
         shapeLogged = true;
         const clip = (v) => JSON.stringify(v == null ? null : v).slice(0, 300);
@@ -280,4 +287,4 @@ function start() {
   setInterval(() => run().catch(() => {}), every);
 }
 
-module.exports = { start, run, status: () => ({ mode: mode(), start: startAt().toISOString(), lastRun }), _test: { toServiceRequest, isServiceCall } };
+module.exports = { start, run, accountId: () => process.env.SERVICE_CALL_CUSTOMER_ID || seenAccountId, status: () => ({ mode: mode(), start: startAt().toISOString(), lastRun }), _test: { toServiceRequest, isServiceCall } };

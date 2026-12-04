@@ -79,4 +79,16 @@ router.post('/service-calls/run', requireRole('Manager'), async (req, res) => {
   res.json(await serviceCalls.run());
 });
 
+// Open a POR service call from a request (12/4/2026, the dashboard button).
+router.post('/service-calls/open/:srId', requireRole('Manager'), async (req, res) => {
+  try {
+    const r = await require('../services/porOpenServiceCall').openServiceCall(req.params.srId, (req.user && req.user.name) || 'Office');
+    if (!r.ok) return res.status(r.status || 500).json({ error: r.error });
+    res.json(r);
+  } catch (err) {
+    console.error('[open-service-call] error:', err.message);
+    res.status(500).json({ error: "Couldn't open the service call right now." });
+  }
+});
+
 module.exports = router;

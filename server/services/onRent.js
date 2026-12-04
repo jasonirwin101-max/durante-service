@@ -65,6 +65,8 @@ async function load() {
           dueBack: s(li.DueDateTime).slice(0, 10),
           state,
           status: s(li.Status),
+          stockId: li.StockId == null ? '' : String(li.StockId),
+          depotId: s(c.DepotId),
         });
       }
     }
@@ -120,13 +122,30 @@ async function search(query) {
   };
 }
 
+// The unit out on rent (or called off) that matches an asset number: the
+// full key (140-15#0257, letters/digits compared) or, if only one matches,
+// the number after the #.
+async function findUnit(asset) {
+  await ensure();
+  const uk = (v) => s(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const want = uk(asset);
+  if (!want) return { error: 'This request has no asset number.' };
+  const exact = index.units.filter((u) => uk(u.key) === want);
+  if (exact.length) return { unit: exact[0] };
+  const tail = want.replace(/^A/, '').replace(/^0+/, '');
+  const byTag = index.units.filter((u) => (u.asset || '').replace(/^0+/, '') === tail);
+  if (byTag.length === 1) return { unit: byTag[0] };
+  if (byTag.length > 1) return { error: `More than one unit on rent ends in #${s(asset)}. Put the full asset number on the request (e.g. 140-15#0257).` };
+  return { error: `Unit ${s(asset)} isn't out on rent or called off rent in POR, so the service call can't be opened from here.` };
+}
+
 function start() {
   if (!process.env.POR_API_KEY) return;
   setTimeout(() => refresh(), 90 * 1000);
   setInterval(() => refresh(), REFRESH_MS);
 }
 
-module.exports = { search, start, _test: { assetFromKey, words, rentState, setIndex: (units) => {
+module.exports = { search, start, findUnit, _test: { assetFromKey, words, rentState, setIndex: (units) => {
   const customers = new Map();
   for (const u of units) { if (!customers.has(u.customer)) customers.set(u.customer, []); customers.get(u.customer).push(u); }
   index = { at: Date.now(), units, customers };
