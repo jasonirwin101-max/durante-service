@@ -505,3 +505,9 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - POR users: services/porUsers.js learns id + name from every contract the import reads (AdditionalFields.AssignedToId / AssignedToName). Names match the Techs tab ignoring case, accents and spaces.
 - Dashboard -> POR: PATCH /api/requests/:id with Assigned_Tech on a request linked to a POR work order sets the work order's AssignedRemoteUserId (services/porAssign.js pushAssignment, read back; the Operation is restored if it moved). The dashboard keeps the change either way; problems come back as porWarning.
 - POR -> dashboard: porAssign.syncFromPor() runs after each import (SERVICE_CALLS_SYNC=on, every 10 min). New ServiceRequests column POR_Assigned_Seen (col 52, "none" = unassigned) holds the POR assignee last seen or set; only a change since then moves the dashboard, and the first look only records it.
+
+## Assign Tech list from the People page (12/4/2026)
+- People page list "svc.assignable" (Service: "Can be assigned requests") decides who shows in the dashboard's Assign Tech dropdown. On first connection it is filled with everyone whose Role is Tech.
+- Dashboard loads GET /api/auth/techs?app=assign; the server filters active Techs-tab people by that list (people.assignableTest, matched by email or name). Until the list exists everyone active shows, as before.
+- It is not one of the Techs tab lists: people.js leaves it out of the Techs tab sync, and peopleClient skips lists the People page doesn't have yet, so either side can deploy first.
+- A request already assigned to someone not on the list still shows that name in its dropdown.

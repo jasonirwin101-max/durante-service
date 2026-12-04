@@ -85,7 +85,7 @@ export default function Dashboard() {
     try {
       const [srRes, techRes, completedRes, statsRes] = await Promise.all([
         api.get('/requests'),
-        api.get('/auth/techs'),
+        api.get('/auth/techs?app=assign'),
         api.get('/requests/completed'),
         api.get('/stats'),
       ])

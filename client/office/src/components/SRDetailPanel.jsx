@@ -331,6 +331,10 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
               >
                 <option value="">Unassigned</option>
                 {techs.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+                {/* Keep showing a tech who is no longer on the Assign Tech list. */}
+                {sr.Assigned_Tech && !techs.some(t => t.name === sr.Assigned_Tech) && (
+                  <option value={sr.Assigned_Tech}>{sr.Assigned_Tech}</option>
+                )}
               </select>
               {assignedTech !== (sr.Assigned_Tech || '') && (
                 <button

@@ -168,6 +168,7 @@ async function refresh() {
     // Logins and name lists first (they carry real names), then email lists.
     for (const [key, l] of logins) {
       if (d.lists && d.lists[key] && d.lists[key].initialized) continue;
+      if (d.lists && !d.lists[key]) continue;  // People page doesn't have this list yet
       const members = (await l.current()).filter((m) => m.email);
       await call(`/api/app/lists/${encodeURIComponent(key)}/adopt`, { method: "POST", body: JSON.stringify({ app: APP, members }) });
       adopted = true;

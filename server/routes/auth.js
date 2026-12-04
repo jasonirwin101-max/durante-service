@@ -122,9 +122,13 @@ router.get('/techs', async (req, res) => {
     const { app } = req.query;
     console.log(`[TECHS] Fetching techs from sheet (app=${app || 'none'})...`);
     const techs = await getAllTechs();
+    // ?app=assign: the dashboard's Assign Tech list, set on the People page
+    // ("Can be assigned requests"). Everyone active until that list exists.
+    const canAssign = app === 'assign' ? people.assignableTest() : null;
     const filtered = techs
       .filter(t => t.Active === 'TRUE')
       .filter(t => gateForApp(app, t).allowed)
+      .filter(t => !canAssign || canAssign(t))
       .map(t => ({ name: t.Full_Name, role: t.Role }));
     console.log('[TECHS] Found:', filtered.length, 'active techs');
     res.json(filtered);

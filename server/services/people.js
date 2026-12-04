@@ -68,11 +68,31 @@ people.registerLogins('svc.drivers', 'Driver', current((r) => r.get('Role') === 
 people.registerLogins('svc.dashboard_access', null, current((r) => yes(r.get('Dashboard_Access'))));
 people.registerLogins('svc.submit_names', null, current((r) => yes(r.get('Show_In_Submit'))));
 people.registerLogins('svc.sr_alerts', null, current((r) => yes(r.get('Receives_SR_Alerts'))));
+// Who can be picked in the dashboard's Assign Tech list (12/4/2026). Starts
+// as today's Techs. Not part of the Techs tab sync below.
+const ASSIGNABLE = 'svc.assignable';
+people.registerLogins(ASSIGNABLE, null, current((r) => r.get('Role') === 'Tech'));
 people.registerLogins('photos.drivers', 'Driver', current((r) => ['true', 'driver'].includes(lc(r.get('Photos_Access')))));
 people.registerLogins('photos.office', 'Office', current((r) => lc(r.get('Photos_Access')) === 'office'));
 
-function managing() {
+// The Techs tab lists (everything except the Assign Tech list).
+const tabLists = () => {
   const ll = people.loginLists();
+  return ll && ll.filter((l) => l.key !== ASSIGNABLE);
+};
+
+// A test for "can be assigned", or null to allow every active person (People
+// page not connected, or the list not set up yet).
+function assignableTest() {
+  const l = people.list(ASSIGNABLE);
+  if (!people.enabled() || !l || !l.initialized) return null;
+  const emails = new Set(l.members.map((m) => lc(m.email)).filter(Boolean));
+  const names = new Set(l.members.map((m) => lc(m.name)).filter(Boolean));
+  return (t) => emails.has(lc(t.Email)) || names.has(lc(t.Full_Name));
+}
+
+function managing() {
+  const ll = tabLists();
   return !!(people.enabled() && ll && ll.length && ll.every((l) => l.initialized));
 }
 let activeEmails = null;
@@ -81,7 +101,8 @@ function isActiveLogin(email) {
   return activeEmails.has(lc(email));
 }
 
-async function syncTechsTab(ll) {
+async function syncTechsTab(all) {
+  const ll = all && all.filter((l) => l.key !== ASSIGNABLE);
   if (!ll || !ll.length || ll.some((l) => !l.initialized)) return;
   const L = Object.fromEntries(ll.map((l) => [l.key, l]));
   const on = (key, e) => (L[key] ? L[key].members.some((m) => lc(m.email) === e) : false);
@@ -179,5 +200,6 @@ module.exports = {
   RATING,
   managing,
   isActiveLogin,
+  assignableTest,
   checkPersonPin: people.checkPersonPin,
 };
