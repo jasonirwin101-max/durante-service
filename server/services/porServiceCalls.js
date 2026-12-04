@@ -108,11 +108,22 @@ function siteAddress(c) {
   const cityLine = [s(pick(a, ['City'])), [s(pick(a, ['State', 'Province'])), s(pick(a, ['Zip', 'PostalCode', 'ZipCode']))].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return [line, cityLine].filter(Boolean).join(', ');
 }
+// Durante asset number = the part of the POR key after '#'
+// ("140-15#0257" -> "0257"; longer units like "#100036").
+function assetFromKey(key) {
+  const k = s(key);
+  const i = k.lastIndexOf('#');
+  return i >= 0 ? s(k.slice(i + 1)) : k;
+}
+// Every asset number written on a request ("#100344 #100269", "0399").
+function assetsFromText(v) {
+  return (s(v).match(/\d{3,}/g) || []).map((d) => d.replace(/^0+/, '') || '0');
+}
 function equipment(c, wo) {
   const li = (Array.isArray(c.LineItems) ? c.LineItems : [])[0] || {};
   const name = s(pick(li, ['Name', 'ItemName', 'Description', 'StockName'])) || s(wo && wo.StockName);
   const key = s(pick(li, ['Key', 'KeyNumber'])) || s(li.Identifiers && pick(li.Identifiers, ['Key', 'KeyNumber']));
-  return { name, key };
+  return { name, key, asset: assetFromKey(key) };
 }
 
 function toServiceRequest(c, wo, srId, now) {
@@ -123,6 +134,7 @@ function toServiceRequest(c, wo, srId, now) {
   const problem = s(c.ContractInformation) || s(wo && (wo.ReportedIssue || wo.Complaint)) || s(c.Notes);
   const notes = [
     `Created automatically from POR service call ${id}.`,
+    equip.key ? `POR unit key: ${equip.key}.` : 'No unit on the POR service call yet.',
     contact.email ? `POR contact email: ${contact.email} (not emailed; add it to Contact Email if the customer should get updates).` : '',
   ].filter(Boolean).join(' ');
   return {
@@ -134,7 +146,7 @@ function toServiceRequest(c, wo, srId, now) {
     Contact_Email: '',
     Site_Address: siteAddress(c),
     Customers_Need: 'Service call',
-    Asset_Number: equip.key,
+    Asset_Number: equip.asset,
     Unit_Number: '',
     Equipment_Description: equip.name,
     Problem_Description: problem,
@@ -158,9 +170,9 @@ function toServiceRequest(c, wo, srId, now) {
 
 // ---- Match open dashboard requests to open POR service calls (12/4/2026) ----
 // Log-only suggestions for requests that have no POR_Work_Order yet, so the
-// office can link them by hand. Scores: asset/key match 5, phone match 3,
+// office can link them by hand. Scores: asset (number after # in the POR key) 6, phone 3,
 // customer name 3 (or 2 partial), contact name 1, equipment words 1,
-// opened within 1 day 2 (3 days 1).
+// opened within 1 day 2 (3 days 1). Needs an asset, phone or customer match.
 const norm = (v) => s(v).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const alnum = (v) => s(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
 const digits = (v) => s(v).replace(/\D/g, '').slice(-10);
@@ -176,16 +188,18 @@ function scoreMatch(sr, c) {
   const why = []; let score = 0;
   const li = (Array.isArray(c.LineItems) ? c.LineItems : [])[0] || {};
   const key = s(li.Identifiers && li.Identifiers.Key);
-  if (alnum(sr.Asset_Number) && alnum(sr.Asset_Number) === alnum(key)) { score += 5; why.push('asset ' + key); }
+  const unit = assetFromKey(key).replace(/^0+/, '');
+  let strong = false;
+  if (unit && assetsFromText(sr.Asset_Number).includes(unit)) { score += 6; strong = true; why.push('asset #' + assetFromKey(key)); }
   const contact = firstContact(c);
-  if (digits(sr.Contact_Phone).length === 10 && digits(sr.Contact_Phone) === digits(contact.phone)) { score += 3; why.push('phone'); }
+  if (digits(sr.Contact_Phone).length === 10 && digits(sr.Contact_Phone) === digits(contact.phone)) { score += 3; strong = true; why.push('phone'); }
   const co = overlap(sr.Company_Name, c.PONumber);
-  if (co >= 0.99) { score += 3; why.push('customer'); } else if (co >= 0.5) { score += 2; why.push('customer (partial)'); }
+  if (co >= 0.99) { score += 3; strong = true; why.push('customer'); } else if (co >= 0.5) { score += 2; strong = true; why.push('customer (partial)'); }
   if (contact.name && overlap(sr.Contact_Name, contact.name) >= 0.99) { score += 1; why.push('contact'); }
   if (overlap(sr.Equipment_Description, li.Name) >= 0.5) { score += 1; why.push('equipment'); }
   const d = Math.abs(new Date(sr.Submitted_On).getTime() - new Date(c.CreatedDateTime || c.StartDateTime || 0).getTime()) / 864e5;
   if (d <= 1) { score += 2; why.push('same day'); } else if (d <= 3) { score += 1; why.push('within 3 days'); }
-  return { score, why };
+  return { score: strong ? score : 0, why };
 }
 function suggestLinks(calls, active, linked) {
   const open = active.filter((r) => !s(r.POR_Work_Order) && !/complete|cancel|cannot/i.test(s(r.Current_Status)));
