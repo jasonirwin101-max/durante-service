@@ -64,14 +64,39 @@ async function listOpenServiceCalls() {
 }
 
 // ---- field mapping (tolerant: POR's nested shapes vary) ----
+// The first Contacts entry is usually the "service call" account itself
+// (Type "Customer"); the person on site is elsewhere. Each entry looks like
+// { Type, Contact: { Name, Addresses, CompanyName, ...phones/emails } }.
+// Prefer entries that aren't the customer account, then the contract's
+// AdditionalFields.OrderedBy / ReceivedBy for the name.
+function contactName(x) {
+  return s(pick(x, ['Name', 'FullName', 'ContactName'])) || [s(x.FirstName), s(x.LastName)].filter(Boolean).join(' ');
+}
+function findIn(x, keyRe, itemKeys) {
+  if (!x || typeof x !== 'object') return '';
+  for (const [k, v] of Object.entries(x)) {
+    if (!keyRe.test(k) || v == null) continue;
+    if (typeof v === 'string' && s(v)) return s(v);
+    if (Array.isArray(v)) for (const it of v) {
+      if (typeof it === 'string' && s(it)) return s(it);
+      const got = it && s(pick(it, itemKeys));
+      if (got) return got;
+    }
+  }
+  return '';
+}
+function contactEntries(c) {
+  return (Array.isArray(c.Contacts) ? c.Contacts : []).map((e) => ({ type: s(e && e.Type), x: (e && e.Contact) || e || {} }));
+}
 function firstContact(c) {
-  const list = Array.isArray(c.Contacts) ? c.Contacts : [];
-  const x = list[0] || {};
-  const name = s(pick(x, ['Name', 'FullName', 'ContactName'])) || [s(x.FirstName), s(x.LastName)].filter(Boolean).join(' ');
-  let phone = s(pick(x, ['Phone', 'MobilePhone', 'CellPhone', 'PhoneNumber', 'WorkPhone']));
-  if (!phone && Array.isArray(x.Phones) && x.Phones[0]) phone = s(pick(x.Phones[0], ['Number', 'Phone', 'Value']));
-  let email = s(pick(x, ['Email', 'EmailAddress']));
-  if (!email && Array.isArray(x.Emails) && x.Emails[0]) email = s(pick(x.Emails[0], ['Address', 'Email', 'Value']));
+  const entries = contactEntries(c);
+  const isAccount = (e) => /customer/i.test(e.type) || /^service\s*call$/i.test(contactName(e.x));
+  const e = entries.find((x) => !isAccount(x) && contactName(x.x)) || null;
+  const af = c.AdditionalFields || {};
+  const name = (e && contactName(e.x)) || s(af.OrderedBy) || s(af.ReceivedBy);
+  const src = e ? e.x : {};
+  const phone = findIn(src, /phone/i, ['Number', 'Phone', 'Value', 'PhoneNumber']);
+  const email = findIn(src, /e-?mail/i, ['Address', 'Email', 'Value', 'EmailAddress']);
   return { name, phone, email };
 }
 function siteAddress(c) {
@@ -94,7 +119,7 @@ function toServiceRequest(c, wo, srId, now) {
   const id = s(pick(c, ['Id', 'Name']));
   const contact = firstContact(c);
   const equip = equipment(c, wo);
-  const customer = s(c.PONumber) || s(c.CustomerName);
+  const customer = (s(c.PONumber) || s(c.CustomerName)).replace(/[\s,;.\-]+$/, '');
   const problem = s(c.ContractInformation) || s(wo && (wo.ReportedIssue || wo.Complaint)) || s(c.Notes);
   const notes = [
     `Created automatically from POR service call ${id}.`,
@@ -162,6 +187,9 @@ async function run({ forceMode } = {}) {
       const sample = toServiceRequest(newest, nwo, '(sample)', new Date().toISOString());
       console.log(`[service-calls] sample (newest open service call, NOT created) ${nid}: CreatedDateTime=${clip(newest.CreatedDateTime)} StartDateTime=${clip(newest.StartDateTime)} WO.Type=${clip(nwo && nwo.Type)}`);
       console.log(`[service-calls] sample ${nid} raw: PONumber=${clip(newest.PONumber)} Contacts=${clip(newest.Contacts)} Addresses=${clip(newest.Addresses)} LineItem0=${clip((newest.LineItems || [])[0])} ContractInformation=${clip(newest.ContractInformation)}`);
+      const af = newest.AdditionalFields || {};
+      const entries = contactEntries(newest).map((e) => `${e.type || '?'}:${contactName(e.x) || '-'}{${Object.keys(e.x).filter((k) => /phone|mail|name/i.test(k)).join(',')}}`);
+      console.log(`[service-calls] sample ${nid} contacts: ${entries.join(' | ') || '(none)'}; OrderedBy=${clip(af.OrderedBy)} ReceivedBy=${clip(af.ReceivedBy)} CustomerJobNumber=${clip(af.CustomerJobNumber)}`);
       console.log(`[service-calls] sample ${nid} would map to: company=${clip(sample.Company_Name)} contact=${clip(sample.Contact_Name)} phone=${clip(sample.Contact_Phone)} site=${clip(sample.Site_Address)} equipment=${clip(sample.Equipment_Description)} key=${clip(sample.Asset_Number)} problem=${clip(sample.Problem_Description)}`);
       shapeLogged = true;
     }
