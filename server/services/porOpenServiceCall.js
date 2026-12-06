@@ -142,7 +142,9 @@ async function openServiceCall(srId, byName, opts = {}) {
     return { ok: false, status: 502, error: 'POR opened something but didn\'t say its number. Check POR before trying again.' };
   }
 
-  await sheets.updateServiceRequestFields(srId, { POR_Work_Order: id, POR_Rent_Contract: s(unit.contract) });
+  // POR_Assigned_Seen 'none': a new call has no tech, so a tech picked in POR
+  // later moves to the dashboard on the next check (porAssign.syncFromPor).
+  await sheets.updateServiceRequestFields(srId, { POR_Work_Order: id, POR_Rent_Contract: s(unit.contract), POR_Assigned_Seen: 'none' });
   await sheets.appendStatusHistory({
     SR_ID: srId, Status: s(sr.Current_Status), Notes: `Service call ${id} opened in POR for unit ${unit.key} (from contract ${unit.contract})`,
     Updated_By: byName, Role: opts.auto ? 'System' : 'Manager', Timestamp: now.toISOString(),

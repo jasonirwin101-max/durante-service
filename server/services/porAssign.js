@@ -101,7 +101,9 @@ async function syncFromPor() {
     const seen = seenValue(a.id);
     const last = s(sr.POR_Assigned_Seen);
     await logIdPair(s(sr.POR_Work_Order), a.id);
-    if (!last) {  // first look: just remember POR's value
+    // First look: just remember POR's value, unless the dashboard has no tech
+    // and POR has one (then the dashboard takes POR's, 12/6/2026).
+    if (!last && (seen === 'none' || s(sr.Assigned_Tech))) {
       await sheets.updateServiceRequestField(sr.SR_ID, 'POR_Assigned_Seen', seen);
       baselined++;
       continue;
