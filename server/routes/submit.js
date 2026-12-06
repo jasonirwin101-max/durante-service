@@ -140,10 +140,18 @@ router.post('/', async (req, res) => {
       console.error('[NEW_SR_ALERT] dispatch error:', err.message);
     }
 
+    // Unit picked from the customer's equipment on rent: open the POR
+    // service call now, in the background (Jason 12/6/2026).
+    // AUTO_OPEN_SERVICE_CALLS=off turns this off.
+    const porAuto = newForm && !assetUnknown && !!(assetNumber || '').trim() && !!process.env.POR_API_KEY &&
+      String(process.env.AUTO_OPEN_SERVICE_CALLS || 'on').toLowerCase() !== 'off';
+    if (porAuto) setImmediate(() => require('../services/porOpenServiceCall').autoOpen(srId, submitterName));
+
     res.status(201).json({
       srId,
       trackingUrl,
       submitterEmail,
+      porAuto,
       notifications: notifyResult,
       message: `Service request ${srId} created successfully`,
     });

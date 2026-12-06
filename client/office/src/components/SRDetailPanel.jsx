@@ -356,6 +356,8 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
           <PorWorkOrderSection
             srId={srId}
             linkedWoNumber={sr.POR_Work_Order || ''}
+            companyName={sr.Company_Name || ''}
+            rentContract={sr.POR_Rent_Contract || ''}
             canEdit={canEdit}
             onChange={() => { loadDetail(); onUpdate(); }}
             onError={(m) => showMsg(m, 'error')}
@@ -733,7 +735,34 @@ function ClockSection({ sr }) {
   )
 }
 
-function PorWorkOrderSection({ srId, linkedWoNumber, canEdit, onChange, onError, onSuccess }) {
+// POR's API can't set PO Number or Job Number (tested 12/4/2026), so the
+// office types them into the service call. Shown when this app opened it.
+function PorTypeIn({ companyName, rentContract }) {
+  const [copied, setCopied] = useState('')
+  const po = String(companyName || '').trim().replace(/[\s,;.\-]+$/, '')
+  const job = `From Cntr #${String(rentContract).replace(/^#/, '')}`
+  const copy = async (label, text) => {
+    try { await navigator.clipboard.writeText(text); setCopied(label); setTimeout(() => setCopied(''), 1500) } catch { /* clipboard blocked */ }
+  }
+  const Row = ({ label, value }) => (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-xs text-gray-500 w-24 shrink-0">{label}</span>
+      <span className="text-sm font-mono text-gray-900 flex-1 truncate" title={value}>{value}</span>
+      <button type="button" onClick={() => copy(label, value)} className="text-xs font-medium text-[#D42027] hover:underline shrink-0">
+        {copied === label ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  )
+  return (
+    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 space-y-1">
+      <p className="text-xs font-semibold text-amber-800">Type these into the service call in POR</p>
+      <Row label="PO Number" value={po} />
+      <Row label="Job Number" value={job} />
+    </div>
+  )
+}
+
+function PorWorkOrderSection({ srId, linkedWoNumber, companyName, rentContract, canEdit, onChange, onError, onSuccess }) {
   const [woInput, setWoInput] = useState('')
   const [lookupLoading, setLookupLoading] = useState(false)
   const [preview, setPreview] = useState(null)
@@ -845,6 +874,7 @@ function PorWorkOrderSection({ srId, linkedWoNumber, canEdit, onChange, onError,
             </button>
           )}
         </div>
+        {rentContract && <PorTypeIn companyName={companyName} rentContract={rentContract} />}
         {linkedLoadError && <p className="text-xs text-amber-600">{linkedLoadError}</p>}
         {linkedWo && <WoCard wo={linkedWo} />}
       </div>

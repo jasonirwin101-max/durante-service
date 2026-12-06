@@ -58,7 +58,7 @@ router.delete('/link/:srId', requireRole('Manager'), async (req, res) => {
     const sr = await sheets.getServiceRequestById(req.params.srId);
     if (!sr) return res.status(404).json({ error: 'Service request not found' });
     console.log('[POR] Unlinking SR:', req.params.srId);
-    await sheets.updateServiceRequestField(req.params.srId, 'POR_Work_Order', '');
+    await sheets.updateServiceRequestFields(req.params.srId, { POR_Work_Order: '', POR_Rent_Contract: '' });
     res.json({ success: true });
   } catch (err) {
     console.error('[POR] Unlink error:', err.message);

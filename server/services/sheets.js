@@ -33,6 +33,9 @@ const SR_COLS = {
   // Last POR assigned tech seen or set (POR work order AssignedRemoteUserId,
   // "none" = unassigned). services/porAssign.js, 12/4/2026.
   POR_Assigned_Seen: 52,
+  // Rental contract the unit came from, when the service call was opened from
+  // here (porOpenServiceCall.js, 12/6/2026). Shown as the Job Number to type in POR.
+  POR_Rent_Contract: 53,
 };
 
 const SR_HEADERS = Object.keys(SR_COLS);

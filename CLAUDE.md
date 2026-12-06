@@ -522,3 +522,10 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - services/onRent.js gives each unit `site`: the contract's address of type Delivery / Job Site / Ship (else the first address with a street or city), as "Line1, Line2, City, ST Zip". The [on-rent] log line lists the contract address types seen.
 - NewForm (/new): the unit list shows the site under each unit; picking a unit fills Site Address unless someone typed a different one (a site filled by an earlier pick is replaced).
 - Build: ../service-request-dist-2026-12-06.zip.
+
+## Service calls open automatically from the request form (12/6/2026)
+- routes/submit.js: a request from the new form (formVersion "new") with an asset number (not "Not sure") calls porOpenServiceCall.autoOpen in the background after the response. AUTO_OPEN_SERVICE_CALLS=off turns it off. Response has porAuto.
+- autoOpen uses openServiceCall (same as the dashboard button, by "<submitter> (automatic)", history Role System). If it can't (unit not on rent, ambiguous number, account not learned yet), a history note says so and the office uses the button.
+- New ServiceRequests column POR_Rent_Contract (53): the rental contract the unit came from, set when this app opens the call; cleared on Unlink.
+- PO / Job Number: POR ignores them on update and on create (tested 12/4/2026). They are still sent on create; [po-job] logs whether POR kept them. The setPoJob patch tries and the backfill were removed. The dashboard's POR Work Order section shows "Type these into the service call in POR": PO Number (customer) and Job Number ("From Cntr #<POR_Rent_Contract>") with Copy buttons.
+- Office build: ../office-dashboard-dist-2026-12-06.zip.
