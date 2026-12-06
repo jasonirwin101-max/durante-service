@@ -3,9 +3,9 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import NewForm from './NewForm'
 
-// /new = test version with the equipment-on-rent lookup (12/4/2026).
-// Every other path is the regular form, unchanged.
-const Page = window.location.pathname.replace(/\/+$/, '').endsWith('/new') ? NewForm : App
+// Live 12/6/2026: the form with the equipment-on-rent lookup (NewForm) is the
+// main form at every path. The previous form stays at /old as a fallback.
+const Page = window.location.pathname.replace(/\/+$/, '').endsWith('/old') ? App : NewForm
 import './index.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(

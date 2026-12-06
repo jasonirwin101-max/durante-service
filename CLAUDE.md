@@ -529,3 +529,8 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - New ServiceRequests column POR_Rent_Contract (53): the rental contract the unit came from, set when this app opens the call; cleared on Unlink.
 - PO / Job Number: POR ignores them on update and on create (tested 12/4/2026). They are still sent on create; [po-job] logs whether POR kept them. The setPoJob patch tries and the backfill were removed. The dashboard's POR Work Order section shows "Type these into the service call in POR": PO Number (customer) and Job Number ("From Cntr #<POR_Rent_Contract>") with Copy buttons.
 - Office build: ../office-dashboard-dist-2026-12-06.zip.
+
+## Go live (12/6/2026)
+- client/submit/src/main.jsx: NewForm (equipment on rent, required asset number, automatic POR service call) is the main form at every path; the previous form (App.jsx) stays at /old as a fallback.
+- Live form build: ../service-request-LIVE-2026-12-06.zip (live form Netlify site). Live dashboard build: ../office-dashboard-dist-2026-12-06.zip (dashboard.duranteops.com).
+- porAssign.syncFromPor: when the dashboard has no tech and POR has one, the dashboard takes POR's (also on a first look). Unmatched POR users are logged once per request per server start.
