@@ -24,7 +24,7 @@ const INITIAL = {
   assetUnknown: false,
 }
 
-// TEST VERSION of the service request form (12/4/2026), served at /new.
+// The service request form (test at /new 12/4/2026, main form since 12/6/2026).
 // Adds the customer's equipment on rent (after a staff PIN check) and makes
 // Asset Number required unless "Not sure / not listed" is ticked. The live
 // form (App.jsx) is unchanged.
@@ -255,10 +255,6 @@ export default function NewForm() {
     <div className="min-h-screen bg-[#F4F2F2]">
       <Header />
       <div className="max-w-2xl mx-auto px-4 py-6">
-        <div className="bg-amber-50 border border-amber-300 text-amber-900 text-sm px-4 py-3 rounded-lg mb-4">
-          <strong>Test version.</strong> This page has the new equipment-on-rent lookup. Requests sent here are real.
-          The regular form is still at the normal link.
-        </div>
         <h2 className="text-xl font-bold text-gray-900 mb-1">New Service Request</h2>
         <p className="text-sm text-gray-500 mb-6">Fill out all required fields to submit a service request.</p>
 
