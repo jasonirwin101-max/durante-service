@@ -30,6 +30,7 @@ const INITIAL = {
 // form (App.jsx) is unchanged.
 export default function NewForm() {
   const [form, setForm] = useState({ ...INITIAL })
+  const pickedSite = useRef('')
   const [photos, setPhotos] = useState([])
   const [previews, setPreviews] = useState([])
   const [errors, setErrors] = useState({})
@@ -196,6 +197,7 @@ export default function NewForm() {
 
   function handleReset() {
     setForm({ ...INITIAL })
+    pickedSite.current = ''
     setPhotos([])
     setErrors({})
     setSubmitError('')
@@ -290,8 +292,14 @@ export default function NewForm() {
               selectedAsset={form.assetUnknown ? '' : form.assetNumber}
               onStaff={name => { if (!form.submitterName) selectSubmitterName(name) }}
               onPick={unit => {
-                setForm(f => ({ ...f, equipmentDescription: unit.name, assetNumber: unit.key || unit.asset, assetUnknown: false }))
-                setErrors(e => ({ ...e, equipmentDescription: '', assetNumber: '' }))
+                // Site Address comes from the unit's contract, unless someone
+                // typed a different one (a site filled by an earlier pick is replaced).
+                setForm(f => {
+                  const useSite = unit.site && (!f.siteAddress.trim() || f.siteAddress === pickedSite.current)
+                  if (useSite) pickedSite.current = unit.site
+                  return { ...f, equipmentDescription: unit.name, assetNumber: unit.key || unit.asset, assetUnknown: false, ...(useSite ? { siteAddress: unit.site } : {}) }
+                })
+                setErrors(e => ({ ...e, equipmentDescription: '', assetNumber: '', ...(unit.site ? { siteAddress: '' } : {}) }))
               }}
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -457,7 +465,7 @@ function OnRentLookup({ api, companyName, submitters, submitterName, selectedAss
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <p className="text-sm font-semibold text-gray-900">Customer's equipment on rent</p>
-          <p className="text-xs text-gray-500">Units on rent or called off rent. Pick one and the equipment and asset number fill in.</p>
+          <p className="text-xs text-gray-500">Units on rent or called off rent. Pick one and the equipment, asset number and site address fill in.</p>
         </div>
         {!staff && !open && (
           <button type="button" onClick={() => setOpen(true)} className="min-h-[40px] px-4 bg-[#D42027] text-white text-sm font-medium rounded-lg hover:bg-[#A81A20]">
@@ -513,6 +521,7 @@ function OnRentLookup({ api, companyName, submitters, submitterName, selectedAss
                         <span className="text-sm text-gray-900">
                           <span className="font-mono font-bold text-[#D42027] mr-2">{u.key || u.asset || '—'}</span>{u.name}
                           {u.calledOff && <span className="ml-2 inline-block text-[11px] font-semibold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 rounded px-1.5 py-0.5 align-middle">Called off rent</span>}
+                          {u.site && <span className="block text-xs text-gray-500 mt-0.5">{u.site}</span>}
                         </span>
                         <span className="text-xs text-gray-500 shrink-0">{picked ? 'Selected' : `Contract ${u.contract}`}</span>
                       </button>

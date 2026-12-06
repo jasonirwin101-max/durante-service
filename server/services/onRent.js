@@ -33,9 +33,24 @@ function rentState(status) {
   return null;
 }
 
+// Where the unit is: the contract's delivery / job site address (Jason
+// 12/6/2026). POR puts addresses on the contract; a Delivery or Job Site type
+// wins, else the first one. Address types seen are logged with each refresh.
+const SITE_TYPE = /deliver|job|site|ship/i;
+function siteAddress(c, typeCounts) {
+  const list = Array.isArray(c.Addresses) ? c.Addresses : [];
+  for (const a of list) { const t = s(a && a.Type) || '(none)'; typeCounts.set(t, (typeCounts.get(t) || 0) + 1); }
+  const has = (a) => a && (s(a.Line1) || s(a.City));
+  const a = list.find((x) => has(x) && SITE_TYPE.test(s(x.Type))) || list.find(has);
+  if (!a) return '';
+  const cityLine = [s(a.City), [s(a.Province), s(a.PostalCode)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return [s(a.Line1), s(a.Line2), s(a.Line3), cityLine].filter(Boolean).join(', ');
+}
+
 async function load() {
   const units = [];
   const statusCounts = new Map();
+  const addressTypes = new Map();
   for (let page = 1; page <= 500; page++) {
     const res = await fetch(`${POR_BASE}/contracts`, {
       headers: { 'X-API-Key': process.env.POR_API_KEY, 'x-paging': JSON.stringify({ page, pageSize: 100 }) },
@@ -49,6 +64,7 @@ async function load() {
       if (['Q', 'R', 'L', 'W', 'T'].includes(no.charAt(0).toUpperCase())) continue;
       const customer = s(c.CustomerName);
       if (!customer || isRepairCustomer(customer)) continue;
+      let site = null;
       for (const li of c.LineItems || []) {
         const st = s(li.Status) || '(none)';
         statusCounts.set(st, (statusCounts.get(st) || 0) + 1);
@@ -67,6 +83,7 @@ async function load() {
           status: s(li.Status),
           stockId: li.StockId == null ? '' : String(li.StockId),
           depotId: s(c.DepotId),
+          site: site == null ? (site = siteAddress(c, addressTypes)) : site,
         });
       }
     }
@@ -79,7 +96,7 @@ async function load() {
   }
   index = { at: Date.now(), units, customers };
   const called = units.filter((u) => u.state === 'called-off').length;
-  console.log(`[on-rent] ${units.length - called} units out on rent + ${called} called off rent, across ${customers.size} customers | line item statuses: ${JSON.stringify(Object.fromEntries(statusCounts))}`);
+  console.log(`[on-rent] ${units.length - called} units out on rent + ${called} called off rent, across ${customers.size} customers | line item statuses: ${JSON.stringify(Object.fromEntries(statusCounts))} | contract address types: ${JSON.stringify(Object.fromEntries(addressTypes))}, units with a site address: ${units.filter((u) => u.site).length}`);
 }
 
 function refresh() {
@@ -117,7 +134,7 @@ async function search(query) {
     asOf: new Date(index.at).toISOString(),
     customers: hits.slice(0, 5).map(({ name, units }) => ({
       name,
-      units: units.map(({ name: n, asset, key, contract, dueBack, state, status }) => ({ name: n, asset, key, contract, dueBack, calledOff: state === 'called-off', status })),
+      units: units.map(({ name: n, asset, key, contract, dueBack, state, status, site }) => ({ name: n, asset, key, contract, dueBack, calledOff: state === 'called-off', status, site })),
     })),
   };
 }

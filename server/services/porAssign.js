@@ -63,11 +63,29 @@ async function pushAssignment(sr, techName) {
         return { ok: true, seen: seenValue(target) };
       }
     }
-    console.warn(`[assign->POR] ${sr.SR_ID} ${wo} -> ${techName || 'unassigned'}: POR did not keep it`);
+    const now = await readAssignee(wo).catch(() => ({}));
+    console.warn(`[assign->POR] ${sr.SR_ID} ${wo} -> ${techName || 'unassigned'}: POR did not keep it (sent ${JSON.stringify(target)}, POR had ${JSON.stringify(before.id)}, now shows ${JSON.stringify(now.id)})`);
     return { ok: false, warning: 'Saved here, but POR did not take the tech change. Try again, or change it in POR.' };
   } catch (e) {
     console.error(`[assign->POR] ${sr.SR_ID} ${wo}: ${e.message}`);
     return { ok: false, warning: "Saved here, but POR couldn't be reached to change the tech. Try again in a minute." };
+  }
+}
+
+// Diagnostic (12/4/2026): the work order's AssignedRemoteUserId next to the
+// same r-number's contract "Assigned To", once per work order per server
+// start, to see whether POR uses the same user numbers for both.
+const pairLogged = new Set();
+async function logIdPair(wo, woId) {
+  if (pairLogged.has(wo)) return;
+  pairLogged.add(wo);
+  try {
+    const c = await porJson('GET', `/contracts/${encodeURIComponent(wo)}`);
+    const d = (Array.isArray(c.data) ? c.data[0] : c.data) || {};
+    const af = d.AdditionalFields || {};
+    console.log(`[assign-ids] ${wo}: work order AssignedRemoteUserId=${JSON.stringify(woId)} (${porUsers.nameForId(woId) || 'no contract name for that number'}) | contract AssignedToId=${JSON.stringify(af.AssignedToId)} AssignedToName=${JSON.stringify(af.AssignedToName)}`);
+  } catch (e) {
+    console.log(`[assign-ids] ${wo}: ${e.message}`);
   }
 }
 
@@ -82,6 +100,7 @@ async function syncFromPor() {
     if (!a.ok) continue;
     const seen = seenValue(a.id);
     const last = s(sr.POR_Assigned_Seen);
+    await logIdPair(s(sr.POR_Work_Order), a.id);
     if (!last) {  // first look: just remember POR's value
       await sheets.updateServiceRequestField(sr.SR_ID, 'POR_Assigned_Seen', seen);
       baselined++;
