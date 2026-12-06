@@ -89,6 +89,7 @@ async function logIdPair(wo, woId) {
   }
 }
 
+const unmatched = new Set();
 async function syncFromPor() {
   if (!process.env.POR_API_KEY) return;
   const [active, techs] = await Promise.all([sheets.getAllServiceRequests(), sheets.getAllTechs()]);
@@ -108,7 +109,11 @@ async function syncFromPor() {
       baselined++;
       continue;
     }
-    if (seen === last) continue;
+    // Same as last time: nothing to do, unless the dashboard has no tech and
+    // POR has one (e.g. picked in POR before this was checked, 12/6/2026).
+    const fillEmpty = seen !== 'none' && !s(sr.Assigned_Tech);
+    if (seen === last && !fillEmpty) continue;
+    if (seen === last && unmatched.has(`${sr.SR_ID}:${seen}`)) continue;  // already logged, not on the Techs list
     // Changed in POR since we last looked.
     const updates = { POR_Assigned_Seen: seen };
     let note;
@@ -122,9 +127,11 @@ async function syncFromPor() {
         updates.Assigned_Tech = tech.Full_Name;
         note = `Tech changed in POR to ${tech.Full_Name} (${sr.POR_Work_Order})`;
       } else {
+        unmatched.add(`${sr.SR_ID}:${seen}`);
         console.warn(`[assign<-POR] ${sr.SR_ID} ${sr.POR_Work_Order}: POR assigned user ${a.id}${porName ? ' (' + porName + ')' : ''}, not matched to the Techs list`);
       }
     }
+    if (seen === last && !note) continue;
     await sheets.updateServiceRequestFields(sr.SR_ID, updates);
     if (note) {
       changed++;
