@@ -4,7 +4,10 @@ import api from '../api'
 import { STATUS_ES, L } from '../components/Bi'
 import { formatTimestampShort } from '../utils/datetime'
 
-const TECH_STATUSES = ['Dispatched', 'On Site', 'Diagnosing', 'In Progress', 'Parts Needed', 'Left Site - Will Schedule Return', 'Complete']
+// 12/7/2026 (Jason): Work Started replaces Diagnosing, Service Paused replaces
+// In Progress. Every button also sets the service call's Operation in POR
+// (porSync); Mark Complete goes to Pending Approval (POR 740).
+const TECH_STATUSES = ['Dispatched', 'On Site', 'Work Started', 'Service Paused', 'Parts Needed', 'Left Site - Will Schedule Return', 'Complete']
 
 const STATUS_COLORS = {
   'Received': 'bg-gray-500', 'Acknowledged': 'bg-blue-500', 'Scheduled': 'bg-orange-500',
@@ -13,13 +16,19 @@ const STATUS_COLORS = {
   'Parts Arrived': 'bg-green-500', 'Left Site - Will Schedule Return': 'bg-blue-500',
   'Complete': 'bg-green-700', 'Follow-Up Required': 'bg-orange-600',
   'Cannot Repair': 'bg-red-600', 'Cancelled': 'bg-gray-400',
+  'Work Started': 'bg-green-600', 'Service Paused': 'bg-amber-500',
+  'Called Customer - Left Message': 'bg-indigo-500', 'Waiting on Customer to call back': 'bg-indigo-600',
+  'Resolved via the Phone': 'bg-green-700', 'Outside Vendor Dispatched': 'bg-blue-600',
+  'Parts Request Sent': 'bg-orange-500', 'Parts On Order': 'bg-orange-500', 'Parts Received': 'bg-green-500',
+  'Unit Needs to be Swapped': 'bg-purple-600', 'Unit Has Been Swapped': 'bg-purple-700',
+  'Pending Approval': 'bg-yellow-500', 'Service Canceled': 'bg-gray-400',
 }
 
 const STATUS_BTN = {
   'Dispatched': { color: 'bg-orange-500 active:bg-orange-600' },
   'On Site': { color: 'bg-green-600 active:bg-green-700' },
-  'Diagnosing': { color: 'bg-blue-600 active:bg-blue-700' },
-  'In Progress': { color: 'bg-green-600 active:bg-green-700' },
+  'Work Started': { color: 'bg-green-600 active:bg-green-700' },
+  'Service Paused': { color: 'bg-amber-500 active:bg-amber-600' },
   'Parts Needed': { color: 'bg-orange-500 active:bg-orange-600' },
   'Left Site - Will Schedule Return': { color: 'bg-[#2196F3] active:bg-[#1976D2]' },
   'Complete': { color: 'bg-[#D42027] active:bg-[#A81A20]' },
@@ -68,6 +77,7 @@ export default function SRDetail() {
       if (customerNotes.trim()) body.customerNotes = customerNotes.trim()
       if (internalNotes.trim()) body.internalNotes = internalNotes.trim()
       if (eta.trim()) body.eta = eta.trim()
+      body.porSync = true
       await api.patch(`/requests/${id}/status`, body)
       setStatusMsg(`${status} / ${STATUS_ES[status]}`)
       setCustomerNotes('')
@@ -92,6 +102,7 @@ export default function SRDetail() {
     try {
       const body = { status: 'Complete', customerNotes: completeCustomerNotes.trim() }
       if (completeInternalNotes.trim()) body.internalNotes = completeInternalNotes.trim()
+      body.porSync = true
       await api.patch(`/requests/${id}/status`, body)
       setShowComplete(false)
       setCompleteCustomerNotes('')
@@ -122,7 +133,7 @@ export default function SRDetail() {
   )
   if (!sr) return null
 
-  const isComplete = ['Complete', 'Cancelled', 'Cannot Repair'].includes(sr.Current_Status)
+  const isComplete = ['Complete', 'Cancelled', 'Service Canceled', 'Cannot Repair'].includes(sr.Current_Status)
 
   return (
     <div className="px-4 pt-4 pb-8 space-y-4">
@@ -155,6 +166,16 @@ export default function SRDetail() {
         <BiRow en="Contact" es="Contacto" value={sr.Contact_Name} />
         <BiRow en="Phone" es="Teléfono" value={sr.Contact_Phone} link={`tel:${sr.Contact_Phone}`} />
         <BiRow en="Site Address" es="Dirección del Sitio" value={sr.Site_Address} />
+        {sr.Site_Address && (
+          <a
+            href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(sr.Site_Address)}`}
+            target="_blank" rel="noreferrer"
+            className="w-full min-h-[48px] rounded-xl bg-[#181617] text-white font-bold active:bg-black flex flex-col items-center justify-center"
+          >
+            <span className="text-base">Directions</span>
+            <span className="text-xs opacity-75">Cómo Llegar</span>
+          </a>
+        )}
       </div>
 
       {/* Equipment Info */}

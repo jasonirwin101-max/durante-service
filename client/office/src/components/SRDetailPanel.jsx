@@ -121,8 +121,6 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
       if (scheduledDate) body.scheduledDate = dateTimeLocalToIso(scheduledDate)
       if (newStatus === 'Resolved via the Phone') body.resolutionNotes = resolutionNotes.trim()
       body.porSync = true
-      // TEST BUILD ONLY (12/7/2026): status changes notify nobody. Remove for go-live.
-      body.quiet = true
       const res = await api.patch(`/requests/${srId}/status`, body)
       if (res.data?.porWarning) showMsg(res.data.porWarning, 'error')
       else showMsg(`Status updated to ${newStatus}${res.data?.porUpdated ? ' (POR updated too)' : ''}`)

@@ -11,6 +11,12 @@ const STATUS_COLORS = {
   'Parts Arrived': 'bg-green-500', 'Left Site - Will Schedule Return': 'bg-blue-500',
   'Complete': 'bg-green-700', 'Follow-Up Required': 'bg-orange-600',
   'Cannot Repair': 'bg-red-600', 'Cancelled': 'bg-gray-400',
+  'Work Started': 'bg-green-600', 'Service Paused': 'bg-amber-500',
+  'Called Customer - Left Message': 'bg-indigo-500', 'Waiting on Customer to call back': 'bg-indigo-600',
+  'Resolved via the Phone': 'bg-green-700', 'Outside Vendor Dispatched': 'bg-blue-600',
+  'Parts Request Sent': 'bg-orange-500', 'Parts On Order': 'bg-orange-500', 'Parts Received': 'bg-green-500',
+  'Unit Needs to be Swapped': 'bg-purple-600', 'Unit Has Been Swapped': 'bg-purple-700',
+  'Pending Approval': 'bg-yellow-500', 'Service Canceled': 'bg-gray-400',
 }
 
 function getAge(isoDate) {
@@ -48,7 +54,7 @@ export default function MyRequests() {
   }
 
   const openCount = requests.filter(r =>
-    !['Complete', 'Cancelled', 'Cannot Repair'].includes(r.Current_Status)
+    !['Complete', 'Cancelled', 'Service Canceled', 'Cannot Repair'].includes(r.Current_Status)
   ).length
 
   return (

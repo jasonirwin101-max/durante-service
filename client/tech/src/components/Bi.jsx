@@ -34,6 +34,19 @@ export const STATUS_ES = {
   'Follow-Up Required': 'Seguimiento Requerido',
   'Cannot Repair': 'No Se Puede Reparar',
   'Cancelled': 'Cancelado',
+  'Work Started': 'Trabajo Iniciado',
+  'Service Paused': 'Servicio en Pausa',
+  'Called Customer - Left Message': 'Se Llamó al Cliente - Mensaje Dejado',
+  'Waiting on Customer to call back': 'Esperando Llamada del Cliente',
+  'Resolved via the Phone': 'Resuelto por Teléfono',
+  'Outside Vendor Dispatched': 'Proveedor Externo Enviado',
+  'Parts Request Sent': 'Solicitud de Partes Enviada',
+  'Parts On Order': 'Partes Pedidas',
+  'Parts Received': 'Partes Recibidas',
+  'Unit Needs to be Swapped': 'Unidad Necesita Cambio',
+  'Unit Has Been Swapped': 'Unidad Cambiada',
+  'Pending Approval': 'Pendiente de Aprobación',
+  'Service Canceled': 'Servicio Cancelado',
 }
 
 /** Bilingual labels used across the tech app */

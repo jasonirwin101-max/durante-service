@@ -99,6 +99,10 @@ const SILENT_STATUSES = new Set([
 ]);
 
 const TECH_STATUSES = [
+  // Tech app buttons since 12/7/2026 (Work Started / Service Paused replace
+  // Diagnosing / In Progress; the older names stay allowed).
+  'Work Started',
+  'Service Paused',
   'Dispatched',
   'On Site',
   'Diagnosing',

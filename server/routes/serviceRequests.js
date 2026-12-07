@@ -12,7 +12,9 @@ const router = express.Router();
 // All routes below require authentication
 router.use(authMiddleware);
 
-const CLOCK_RESUME_STATUSES = new Set(['Dispatched', 'On Site']);
+const CLOCK_RESUME_STATUSES = new Set(['Dispatched', 'On Site', 'Work Started']);
+// Service Paused pauses the clock like Left Site (12/7/2026).
+const CLOCK_PAUSE_STATUSES = new Set(['Left Site - Will Schedule Return', 'Service Paused']);
 
 function formatTotalTime(totalSec) {
   const sec = Math.max(0, Math.floor(totalSec || 0));
@@ -41,7 +43,7 @@ function computeClockUpdates(sr, status, nowIso, srId) {
       console.log(`[CLOCK] ${clockStatus === 'paused' ? 'Resumed' : 'Started'} for SR: ${srId}`);
     }
     // Already running → no-op (preserve segment start)
-  } else if (status === STATUSES.LEFT_SITE) {
+  } else if (CLOCK_PAUSE_STATUSES.has(status)) {
     if (clockStatus === 'running' && clockStartIso) {
       const elapsed = Math.floor((Date.now() - new Date(clockStartIso).getTime()) / 1000);
       const newTotal = clockTotalSec + Math.max(0, elapsed);
@@ -242,7 +244,8 @@ router.patch('/:id/status', async (req, res) => {
 
     // New POR status names behave like the status they replace (12/7/2026).
     const behavior = behaviorOf(effectiveStatus);
-    Object.assign(updates, computeClockUpdates(sr, behavior, now, req.params.id));
+    const clockKey = ['Work Started', 'Service Paused'].includes(effectiveStatus) ? effectiveStatus : behavior;
+    Object.assign(updates, computeClockUpdates(sr, clockKey, now, req.params.id));
 
     const stamp = formatNoteDateTime(now);
 
@@ -304,7 +307,7 @@ router.patch('/:id/status', async (req, res) => {
     // nothing goes back to POR.
     const fromPor = req.body.fromPor ? String(req.body.fromPor) : '';
     const toPor = !fromPor && (req.body.porSync === true || String(process.env.SERVICE_STATUS_TO_POR || '').toLowerCase() === 'on');
-    if (toPor && role === 'Manager') {
+    if (toPor && (role === 'Manager' || role === 'Tech')) {
       const r = await require('../services/porStatusOps').setStatusOperation(sr, effectiveStatus);
       porUpdated = !!(r.ok && !r.skipped);
       if (!r.ok) porWarning = r.warning;
