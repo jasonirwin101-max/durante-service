@@ -28,6 +28,10 @@ const STATUS_COLORS = {
   'Follow-Up Required': 'bg-orange-600',
   'Cannot Repair': 'bg-red-600',
   'Cancelled': 'bg-gray-400',
+  'Work Started': 'bg-green-600',
+  'Service Paused': 'bg-amber-500',
+  'Unit Needs to be Swapped': 'bg-purple-600',
+  'Service Canceled': 'bg-gray-400',
 }
 
 function ageDays(isoDate) {

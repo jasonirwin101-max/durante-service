@@ -534,3 +534,9 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - client/submit/src/main.jsx: NewForm (equipment on rent, required asset number, automatic POR service call) is the main form at every path; the previous form (App.jsx) stays at /old as a fallback.
 - Live form build: ../service-request-LIVE-2026-12-06.zip (live form Netlify site). Live dashboard build: ../office-dashboard-dist-2026-12-06.zip (dashboard.duranteops.com).
 - porAssign.syncFromPor: when the dashboard has no tech and POR has one, the dashboard takes POR's (also on a first look). Unmatched POR users are logged once per request per server start.
+
+## Dashboard statuses = POR 700-series operations (12/7/2026, testing)
+- utils/statusFlow.js: DASHBOARD_STATUSES (the office list: Acknowledged 700 ... Service Canceled 799), POR_OPERATIONS (status -> POR Work Order Operation name), BEHAVES_LIKE / behaviorOf: new names behave like the old status they replace (Work Started = In Progress, Service Paused = Service is on hold, Unit Needs to be Swapped = Unit to be Swapped, Service Canceled = Cancelled) for notifications, clock and archiving. Old names still work (live dashboard, tech app).
+- services/porStatusOps.js setStatusOperation: PATCH /workOrders/:wo Operation with POR's spelling (lookup, matched by number), read back, restore the previous Operation / tech if POR didn't keep it. Logs: [status->POR].
+- routes/serviceRequests.js PATCH /:id/status: POR is updated when the body has porSync:true (the new dashboard build sends it) or SERVICE_STATUS_TO_POR=on. Response: porUpdated, porWarning. Manager-picked Pending Approval now gets an approval token.
+- Test build: ../office-dashboard-TEST-statuses-2026-12-07.zip (test dashboard site only). Tech app unchanged (no POR updates).

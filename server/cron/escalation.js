@@ -5,7 +5,7 @@ const { sendEmail } = require('../services/outlook');
 // From the People page once connected ("Escalation emails").
 const ESCALATION_RECIPIENTS = require('../services/people').ESCALATION;
 
-const CLOSED_STATUSES = ['Complete', 'Cancelled', 'Cannot Repair'];
+const CLOSED_STATUSES = ['Complete', 'Cancelled', 'Service Canceled', 'Cannot Repair'];
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
 async function runEscalationCheck() {

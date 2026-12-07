@@ -1,6 +1,6 @@
 const express = require('express');
 const { authMiddleware } = require('../middleware/auth');
-const { isValidStatus, canRoleSetStatus, STATUSES, SILENT_STATUSES } = require('../utils/statusFlow');
+const { isValidStatus, canRoleSetStatus, STATUSES, SILENT_STATUSES, behaviorOf } = require('../utils/statusFlow');
 const sheets = require('../services/sheets');
 const { fireNotifications, sendApprovalRequest } = require('../services/notifications');
 const { processNotes } = require('../services/translate');
@@ -220,6 +220,9 @@ router.patch('/:id/status', async (req, res) => {
     };
 
     if (effectiveStatus === STATUSES.PENDING_APPROVAL) {
+      // A manager can pick Pending Approval too (POR 740); the approval email
+      // needs a token either way (it went out with token=null before).
+      if (!approvalToken) approvalToken = crypto.randomBytes(16).toString('hex');
       updates.Approval_Token = approvalToken;
       updates.Approval_Token_Created_At = now;
       updates.Approval_Token_Used = 'FALSE';
@@ -237,7 +240,9 @@ router.patch('/:id/status', async (req, res) => {
     if (scheduledDate) updates.Scheduled_Date = normalizeDateTimeField(scheduledDate);
     if (unitNumber) updates.Unit_Number = unitNumber;
 
-    Object.assign(updates, computeClockUpdates(sr, effectiveStatus, now, req.params.id));
+    // New POR status names behave like the status they replace (12/7/2026).
+    const behavior = behaviorOf(effectiveStatus);
+    Object.assign(updates, computeClockUpdates(sr, behavior, now, req.params.id));
 
     const stamp = formatNoteDateTime(now);
 
@@ -284,12 +289,23 @@ router.patch('/:id/status', async (req, res) => {
     if (effectiveStatus === STATUSES.COMPLETE || effectiveStatus === STATUSES.PHONE_RESOLVED) {
       updates.Service_Completed = 'TRUE';
     }
-    if (effectiveStatus === STATUSES.CANCELLED) {
+    if (behavior === STATUSES.CANCELLED) {
       updates.Service_Completed = 'FALSE';
     }
 
     // Update ServiceRequests sheet
     await sheets.updateServiceRequestFields(req.params.id, updates);
+
+    // POR Operation for this status (12/7/2026). porSync comes from the test
+    // dashboard; SERVICE_STATUS_TO_POR=on does it for every status change.
+    // The dashboard keeps the change either way; a problem comes back as porWarning.
+    let porUpdated = false, porWarning = null;
+    const toPor = req.body.porSync === true || String(process.env.SERVICE_STATUS_TO_POR || '').toLowerCase() === 'on';
+    if (toPor && role === 'Manager') {
+      const r = await require('../services/porStatusOps').setStatusOperation(sr, effectiveStatus);
+      porUpdated = !!(r.ok && !r.skipped);
+      if (!r.ok) porWarning = r.warning;
+    }
 
     // Re-read the SR with updated fields for notification templates
     const updatedSr = await sheets.getServiceRequestById(req.params.id);
@@ -318,7 +334,7 @@ router.patch('/:id/status', async (req, res) => {
         ? (resolutionNotes || '').trim()
         : translatedCustomerNote;
       try {
-        notifyResult = await fireNotifications(updatedSr, effectiveStatus, {
+        notifyResult = await fireNotifications(updatedSr, behavior, {
           customerNote: customerNoteForNotif,
           internalNote: translatedInternalNote,
         });
@@ -341,8 +357,8 @@ router.patch('/:id/status', async (req, res) => {
       const tag = `Marked Complete by ${name} from dashboard`;
       historyNotes = historyNotes ? `${historyNotes} | ${tag}` : tag;
     }
-    if (effectiveStatus === STATUSES.CANCELLED) {
-      const tag = `Cancelled by ${name} from dashboard`;
+    if (behavior === STATUSES.CANCELLED) {
+      const tag = `${effectiveStatus} by ${name} from dashboard`;
       historyNotes = historyNotes ? `${historyNotes} | ${tag}` : tag;
     }
     if (notifyResult.ratingToken) {
@@ -375,7 +391,7 @@ router.patch('/:id/status', async (req, res) => {
     // through sheets.archiveServiceRequest for consistency.
     const ARCHIVE_STATUSES = new Set([STATUSES.COMPLETE, STATUSES.PHONE_RESOLVED, STATUSES.CANCELLED]);
     let archived = false;
-    if (ARCHIVE_STATUSES.has(effectiveStatus)) {
+    if (ARCHIVE_STATUSES.has(behavior)) {
       try {
         await sheets.archiveServiceRequest(req.params.id, updatedSr);
         archived = true;
@@ -393,6 +409,8 @@ router.patch('/:id/status', async (req, res) => {
       notifications: notifyResult,
       archived,
       pendingApproval: effectiveStatus === STATUSES.PENDING_APPROVAL,
+      porUpdated,
+      porWarning,
     });
   } catch (err) {
     console.error('Status update error:', err);

@@ -3,16 +3,16 @@ import api from '../api'
 import { useAuth } from '../context/AuthContext'
 import { formatTimestampShort, dateTimeLocalToIso } from '../utils/datetime'
 
+// POR's Work Order Operations 700-799, in POR's order (12/7/2026). Each one
+// sets the linked service call's Operation in POR (server: porStatusOps.js).
 const ALL_STATUSES = [
-  'Received', 'Acknowledged',
-  'Called Customer - Left Message', 'Waiting on Customer to call back',
-  'Scheduled', 'Dispatched', 'Outside Vendor Dispatched', 'On Site',
-  'Diagnosing', 'In Progress', 'Parts Needed', 'Parts Ordered', 'Parts Arrived',
-  'Service is on hold',
-  'Left Site - Will Schedule Return', 'Unit to be Swapped', 'Unit Has Been Swapped',
-  'Pending Approval', 'Resolved via the Phone', 'Complete',
-  'Follow-Up Required', 'Cannot Repair', 'Cancelled',
+  'Acknowledged', 'Called Customer - Left Message', 'Waiting on Customer to call back',
+  'Resolved via the Phone', 'Outside Vendor Dispatched', 'Dispatched', 'On Site',
+  'Work Started', 'Parts Needed', 'Service Paused', 'Left Site - Will Schedule Return',
+  'Unit Needs to be Swapped', 'Unit Has Been Swapped', 'Pending Approval',
+  'Cannot Repair', 'Service Canceled',
 ]
+const isSwap = (s) => s === 'Unit to be Swapped' || s === 'Unit Needs to be Swapped'
 
 const STATUS_COLORS = {
   'Received': 'bg-gray-500', 'Acknowledged': 'bg-blue-500',
@@ -31,6 +31,8 @@ const STATUS_COLORS = {
   'Complete': 'bg-green-700',
   'Follow-Up Required': 'bg-orange-600',
   'Cannot Repair': 'bg-red-600', 'Cancelled': 'bg-gray-400',
+  'Work Started': 'bg-green-600', 'Service Paused': 'bg-amber-500',
+  'Unit Needs to be Swapped': 'bg-purple-600', 'Service Canceled': 'bg-gray-400',
 }
 
 export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly = false }) {
@@ -112,12 +114,14 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
         // "Unit to be Swapped" uses a datetime-local picker — convert to ISO
         // (ET wall-time → UTC) so the server stores a TZ-anchored value.
         // Free-text ETAs ("Between 2-4 PM") pass through unchanged.
-        body.eta = newStatus === 'Unit to be Swapped' ? dateTimeLocalToIso(eta) : eta.trim()
+        body.eta = isSwap(newStatus) ? dateTimeLocalToIso(eta) : eta.trim()
       }
       if (scheduledDate) body.scheduledDate = dateTimeLocalToIso(scheduledDate)
       if (newStatus === 'Resolved via the Phone') body.resolutionNotes = resolutionNotes.trim()
-      await api.patch(`/requests/${srId}/status`, body)
-      showMsg(`Status updated to ${newStatus}`)
+      body.porSync = true
+      const res = await api.patch(`/requests/${srId}/status`, body)
+      if (res.data?.porWarning) showMsg(res.data.porWarning, 'error')
+      else showMsg(`Status updated to ${newStatus}${res.data?.porUpdated ? ' (POR updated too)' : ''}`)
       setNewStatus('')
       setStatusNotes('')
       setEta('')
@@ -404,7 +408,7 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
                     className="w-full h-8 px-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-[#D42027] outline-none"
                   />
                 )}
-                {newStatus === 'Unit to be Swapped' && (
+                {isSwap(newStatus) && (
                   <div>
                     <label className="block text-xs font-medium text-gray-600 mb-1">
                       Swap ETA / Date & Time <span className="text-red-500">*</span>
@@ -438,7 +442,7 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
                   onClick={handleStatusUpdate}
                   disabled={
                     statusUpdating ||
-                    (newStatus === 'Unit to be Swapped' && !eta) ||
+                    (isSwap(newStatus) && !eta) ||
                     (newStatus === 'Resolved via the Phone' && !resolutionNotes.trim())
                   }
                   className="w-full h-8 text-sm font-medium text-white bg-[#D42027] rounded hover:bg-[#A81A20] disabled:opacity-50"

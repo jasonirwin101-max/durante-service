@@ -22,7 +22,53 @@ const STATUSES = {
   FOLLOW_UP_REQUIRED: 'Follow-Up Required',
   CANNOT_REPAIR: 'Cannot Repair',
   CANCELLED: 'Cancelled',
+  // POR 700-series names (12/7/2026) that differ from the older statuses.
+  WORK_STARTED: 'Work Started',
+  SERVICE_PAUSED: 'Service Paused',
+  UNIT_NEEDS_SWAP: 'Unit Needs to be Swapped',
+  SERVICE_CANCELED: 'Service Canceled',
 };
+
+// The office dashboard's status list since 12/7/2026: POR's Work Order
+// Operations 700-799, in POR's order (Received stays as the starting status).
+const DASHBOARD_STATUSES = [
+  'Acknowledged', 'Called Customer - Left Message', 'Waiting on Customer to call back',
+  'Resolved via the Phone', 'Outside Vendor Dispatched', 'Dispatched', 'On Site',
+  'Work Started', 'Parts Needed', 'Service Paused', 'Left Site - Will Schedule Return',
+  'Unit Needs to be Swapped', 'Unit Has Been Swapped', 'Pending Approval',
+  'Cannot Repair', 'Service Canceled',
+];
+
+// POR Work Order Operation for each dashboard status (services/porStatusOps.js
+// uses POR's own spelling from its lookup, matched by number).
+const POR_OPERATIONS = {
+  'Acknowledged': '700 - Acknowledged',
+  'Called Customer - Left Message': '701 - Called Customer - Left Message',
+  'Waiting on Customer to call back': '702 - Waiting on Customer to call back',
+  'Resolved via the Phone': '703 - Resolved via the phone',
+  'Outside Vendor Dispatched': '704 - Outside Vendor Dispatched',
+  'Dispatched': '710 - Dispatched',
+  'On Site': '711 - On Site',
+  'Work Started': '720 - Work Started',
+  'Parts Needed': '721 - Parts Needed',
+  'Service Paused': '722 - Service Paused',
+  'Left Site - Will Schedule Return': '723 - Left Site - Will Schedule Return',
+  'Unit Needs to be Swapped': '730 - Unit Needs to be Swapped',
+  'Unit Has Been Swapped': '731 - Unit Has Been Swapped',
+  'Pending Approval': '740 - Pending Approval',
+  'Cannot Repair': '798 - CANNOT REPAIR',
+  'Service Canceled': '799 - Service Canceled',
+};
+
+// New names behave like the older status they replace (notifications, clock,
+// archiving). The new name is what's saved and shown.
+const BEHAVES_LIKE = {
+  'Work Started': 'In Progress',
+  'Service Paused': 'Service is on hold',
+  'Unit Needs to be Swapped': 'Unit to be Swapped',
+  'Service Canceled': 'Cancelled',
+};
+const behaviorOf = (status) => BEHAVES_LIKE[status] || status;
 
 // Status changes that must NOT send customer or submitter notifications.
 // The route writes the sheet + StatusHistory normally, then short-circuits
@@ -37,6 +83,7 @@ const SILENT_STATUSES = new Set([
   'Waiting on Customer to call back',
   'Pending Approval',
   'Cancelled',
+  'Service Canceled',
 ]);
 
 const TECH_STATUSES = [
@@ -65,4 +112,4 @@ function canRoleSetStatus(role, status) {
   return false;
 }
 
-module.exports = { STATUSES, TECH_STATUSES, ALL_STATUS_VALUES, SILENT_STATUSES, isValidStatus, canTechSetStatus, canRoleSetStatus };
+module.exports = { STATUSES, TECH_STATUSES, ALL_STATUS_VALUES, SILENT_STATUSES, DASHBOARD_STATUSES, POR_OPERATIONS, behaviorOf, isValidStatus, canTechSetStatus, canRoleSetStatus };
