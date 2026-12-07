@@ -27,14 +27,20 @@ const STATUSES = {
   SERVICE_PAUSED: 'Service Paused',
   UNIT_NEEDS_SWAP: 'Unit Needs to be Swapped',
   SERVICE_CANCELED: 'Service Canceled',
+  // POR Internal Repair Order parts operations, added 12/7/2026.
+  PARTS_REQUEST_SENT: 'Parts Request Sent',
+  PARTS_ON_ORDER: 'Parts On Order',
+  PARTS_RECEIVED: 'Parts Received',
 };
 
 // The office dashboard's status list since 12/7/2026: POR's Work Order
-// Operations 700-799, in POR's order (Received stays as the starting status).
+// Operations 700-799 in POR's order, with the three parts operations (305,
+// 310, 320) after Parts Needed (Received stays as the starting status).
 const DASHBOARD_STATUSES = [
   'Acknowledged', 'Called Customer - Left Message', 'Waiting on Customer to call back',
   'Resolved via the Phone', 'Outside Vendor Dispatched', 'Dispatched', 'On Site',
-  'Work Started', 'Parts Needed', 'Service Paused', 'Left Site - Will Schedule Return',
+  'Work Started', 'Parts Needed', 'Parts Request Sent', 'Parts On Order', 'Parts Received',
+  'Service Paused', 'Left Site - Will Schedule Return',
   'Unit Needs to be Swapped', 'Unit Has Been Swapped', 'Pending Approval',
   'Cannot Repair', 'Service Canceled',
 ];
@@ -51,6 +57,9 @@ const POR_OPERATIONS = {
   'On Site': '711 - On Site',
   'Work Started': '720 - Work Started',
   'Parts Needed': '721 - Parts Needed',
+  'Parts Request Sent': '305 - Parts Request Sent',
+  'Parts On Order': '310 - Parts On Order',
+  'Parts Received': '320 - Parts received',
   'Service Paused': '722 - Service Paused',
   'Left Site - Will Schedule Return': '723 - Left Site - Will Schedule Return',
   'Unit Needs to be Swapped': '730 - Unit Needs to be Swapped',
@@ -67,6 +76,9 @@ const BEHAVES_LIKE = {
   'Service Paused': 'Service is on hold',
   'Unit Needs to be Swapped': 'Unit to be Swapped',
   'Service Canceled': 'Cancelled',
+  'Parts Request Sent': 'Parts Needed',
+  'Parts On Order': 'Parts Ordered',
+  'Parts Received': 'Parts Arrived',
 };
 const behaviorOf = (status) => BEHAVES_LIKE[status] || status;
 

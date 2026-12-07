@@ -32,6 +32,9 @@ const STATUS_COLORS = {
   'Service Paused': 'bg-amber-500',
   'Unit Needs to be Swapped': 'bg-purple-600',
   'Service Canceled': 'bg-gray-400',
+  'Parts Request Sent': 'bg-orange-500',
+  'Parts On Order': 'bg-orange-500',
+  'Parts Received': 'bg-green-500',
 }
 
 function ageDays(isoDate) {

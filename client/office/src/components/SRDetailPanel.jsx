@@ -8,7 +8,8 @@ import { formatTimestampShort, dateTimeLocalToIso } from '../utils/datetime'
 const ALL_STATUSES = [
   'Acknowledged', 'Called Customer - Left Message', 'Waiting on Customer to call back',
   'Resolved via the Phone', 'Outside Vendor Dispatched', 'Dispatched', 'On Site',
-  'Work Started', 'Parts Needed', 'Service Paused', 'Left Site - Will Schedule Return',
+  'Work Started', 'Parts Needed', 'Parts Request Sent', 'Parts On Order', 'Parts Received',
+  'Service Paused', 'Left Site - Will Schedule Return',
   'Unit Needs to be Swapped', 'Unit Has Been Swapped', 'Pending Approval',
   'Cannot Repair', 'Service Canceled',
 ]
@@ -33,6 +34,7 @@ const STATUS_COLORS = {
   'Cannot Repair': 'bg-red-600', 'Cancelled': 'bg-gray-400',
   'Work Started': 'bg-green-600', 'Service Paused': 'bg-amber-500',
   'Unit Needs to be Swapped': 'bg-purple-600', 'Service Canceled': 'bg-gray-400',
+  'Parts Request Sent': 'bg-orange-500', 'Parts On Order': 'bg-orange-500', 'Parts Received': 'bg-green-500',
 }
 
 export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly = false }) {
@@ -393,7 +395,7 @@ export default function SRDetailPanel({ srId, techs, onUpdate, onClose, readOnly
                   placeholder="Notes (optional)"
                   className="w-full h-8 px-2 text-sm border border-gray-300 rounded focus:ring-1 focus:ring-[#D42027] outline-none"
                 />
-                {(newStatus === 'Dispatched' || newStatus === 'Parts Ordered') && (
+                {(newStatus === 'Dispatched' || newStatus === 'Parts Ordered' || newStatus === 'Parts On Order') && (
                   <input
                     type="text"
                     value={eta}
