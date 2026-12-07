@@ -13,6 +13,7 @@
 //   Service: Submit form names       -> Show_In_Submit
 //   Service: New SR text alerts      -> Receives_SR_Alerts
 //   Driver Photos: Drivers / Office  -> Photos_Access TRUE / Office
+//   Driver Photos: Yard team         -> Yard_Access (12/7/2026, yard check)
 //
 // PINs: the People page PIN works; once someone has one, their old PIN
 // stops working. Email lists: escalation and customer rating emails.
@@ -74,12 +75,14 @@ const ASSIGNABLE = 'svc.assignable';
 people.registerLogins(ASSIGNABLE, null, current((r) => r.get('Role') === 'Tech'));
 people.registerLogins('photos.drivers', 'Driver', current((r) => ['true', 'driver'].includes(lc(r.get('Photos_Access')))));
 people.registerLogins('photos.office', 'Office', current((r) => lc(r.get('Photos_Access')) === 'office'));
+people.registerLogins('photos.yard', null, current((r) => yes(r.get('Yard_Access'))));
 
-// The Techs tab lists (everything except the Assign Tech list).
-const tabLists = () => {
-  const ll = people.loginLists();
-  return ll && ll.filter((l) => l.key !== ASSIGNABLE);
-};
+// The Techs tab lists: everything except the Assign Tech list, and except
+// lists the People page doesn't have yet (so a new list never holds up the
+// sync while the People page is being updated).
+const onPeoplePage = (key) => !!people.list(key);
+const tabFilter = (ll) => ll && ll.filter((l) => l.key !== ASSIGNABLE && onPeoplePage(l.key));
+const tabLists = () => tabFilter(people.loginLists());
 
 // A test for "can be assigned", or null to allow every active person (People
 // page not connected, or the list not set up yet).
@@ -102,7 +105,7 @@ function isActiveLogin(email) {
 }
 
 async function syncTechsTab(all) {
-  const ll = all && all.filter((l) => l.key !== ASSIGNABLE);
+  const ll = tabFilter(all);
   if (!ll || !ll.length || ll.some((l) => !l.initialized)) return;
   const L = Object.fromEntries(ll.map((l) => [l.key, l]));
   const on = (key, e) => (L[key] ? L[key].members.some((m) => lc(m.email) === e) : false);
@@ -122,7 +125,13 @@ async function syncTechsTab(all) {
   activeEmails = new Set(want.keys());
 
   const sheets = require('./sheets');
-  const { header, col, recs } = await techRows();
+  let { header, col, recs } = await techRows();
+  // New Techs tab column for the Yard team list (Driver Photos yard check).
+  if (L['photos.yard'] && col.Yard_Access == null) {
+    await sheets.batchUpdateCells('Techs', [{ range: `${sheets.columnToLetter(header.length)}1`, value: 'Yard_Access' }]);
+    console.log('[people] Techs tab: added the Yard_Access column');
+    ({ header, col, recs } = await techRows());
+  }
   for (const h of ['Tech_ID', 'Full_Name', 'Email', 'Role', 'Active']) {
     if (col[h] == null) throw new Error(`Techs tab has no ${h} column`);
   }
@@ -147,6 +156,7 @@ async function syncTechsTab(all) {
       Dashboard_Access: on('svc.dashboard_access', e) ? 'TRUE' : 'FALSE',
       Show_In_Submit: on('svc.submit_names', e) ? 'TRUE' : 'FALSE',
       Receives_SR_Alerts: on('svc.sr_alerts', e) ? 'TRUE' : 'FALSE',
+      ...(L['photos.yard'] ? { Yard_Access: on('photos.yard', e) ? 'TRUE' : 'FALSE' } : {}),
     };
     if (r) {
       used.add(r.n);

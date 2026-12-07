@@ -549,3 +549,6 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 - client/tech SRDetail.jsx: buttons Dispatched, On Site, Work Started (was Diagnosing), Service Paused (was In Progress), Parts Needed, Left Site - Will Schedule Return, Mark Complete (server turns a tech's Complete into Pending Approval, POR 740). Every button sends porSync, so it updates the dashboard and the POR Operation. Directions button under Site Address (Google Maps directions, same as Driver Photos). Spanish labels for all POR statuses in components/Bi.jsx.
 - Server: TECH_STATUSES allow Work Started / Service Paused (old names still allowed); POR push allowed for Tech as well as Manager; clock: Work Started resumes, Service Paused pauses (like Left Site).
 - Build: ../tech-app-dist-2026-12-07.zip (VITE_API_URL=https://durante-service-production.up.railway.app). Deploy with the dashboard go-live.
+
+## People: Driver Photos Yard team (12/7/2026)
+- services/people.js registers photos.yard (People page: Driver Photos > Yard team) and keeps a Techs column Yard_Access TRUE/FALSE (adds the column header if missing). Used by Driver Photos for the yard check. Lists the People page doesn't have yet are left out of the Techs sync instead of holding it up.
