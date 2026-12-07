@@ -323,7 +323,12 @@ router.patch('/:id/status', async (req, res) => {
       customerNotified: false, submitterNotified: false,
       smsSent: false, emailSent: false, ratingToken: null,
     };
-    if (effectiveStatus === STATUSES.PENDING_APPROVAL) {
+    // Test dashboard (12/7/2026, Jason): status changes sent with quiet:true
+    // notify nobody (no customer, submitter or approval emails/texts).
+    const quiet = req.body.quiet === true;
+    if (quiet) {
+      console.log(`[Status] ${req.params.id} → ${effectiveStatus} by ${name} — test dashboard, no notifications sent`);
+    } else if (effectiveStatus === STATUSES.PENDING_APPROVAL) {
       sendApprovalRequest(updatedSr, approvalToken).catch(err =>
         console.error('[Approval] Request email failed:', err.message)
       );
@@ -360,6 +365,9 @@ router.patch('/:id/status', async (req, res) => {
     if (behavior === STATUSES.CANCELLED) {
       const tag = `${effectiveStatus} by ${name} from dashboard`;
       historyNotes = historyNotes ? `${historyNotes} | ${tag}` : tag;
+    }
+    if (quiet) {
+      historyNotes = historyNotes ? `${historyNotes} | Test dashboard: no notifications sent` : 'Test dashboard: no notifications sent';
     }
     if (notifyResult.ratingToken) {
       historyNotes = historyNotes
