@@ -300,11 +300,19 @@ router.patch('/:id/status', async (req, res) => {
     // dashboard; SERVICE_STATUS_TO_POR=on does it for every status change.
     // The dashboard keeps the change either way; a problem comes back as porWarning.
     let porUpdated = false, porWarning = null;
-    const toPor = req.body.porSync === true || String(process.env.SERVICE_STATUS_TO_POR || '').toLowerCase() === 'on';
+    // fromPor: this change came from POR (services/porStatusSync.js), so
+    // nothing goes back to POR.
+    const fromPor = req.body.fromPor ? String(req.body.fromPor) : '';
+    const toPor = !fromPor && (req.body.porSync === true || String(process.env.SERVICE_STATUS_TO_POR || '').toLowerCase() === 'on');
     if (toPor && role === 'Manager') {
       const r = await require('../services/porStatusOps').setStatusOperation(sr, effectiveStatus);
       porUpdated = !!(r.ok && !r.skipped);
       if (!r.ok) porWarning = r.warning;
+      // Remember what the dashboard set, so the POR sync doesn't treat it as a POR change.
+      if (r.ok && r.label) {
+        const c = (String(r.label).match(/^(\d+)/) || [])[1];
+        if (c) await sheets.updateServiceRequestField(req.params.id, 'POR_Op_Seen', c).catch(() => {});
+      }
     }
 
     // Re-read the SR with updated fields for notification templates
@@ -368,6 +376,10 @@ router.patch('/:id/status', async (req, res) => {
     }
     if (quiet) {
       historyNotes = historyNotes ? `${historyNotes} | Test dashboard: no notifications sent` : 'Test dashboard: no notifications sent';
+    }
+    if (fromPor) {
+      const tag = `Status changed in POR (${fromPor})`;
+      historyNotes = historyNotes ? `${historyNotes} | ${tag}` : tag;
     }
     if (notifyResult.ratingToken) {
       historyNotes = historyNotes

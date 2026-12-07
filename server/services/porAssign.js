@@ -102,6 +102,8 @@ async function syncFromPor() {
     const seen = seenValue(a.id);
     const last = s(sr.POR_Assigned_Seen);
     await logIdPair(s(sr.POR_Work_Order), a.id);
+    // Status: follow an Operation changed in POR (12/7/2026).
+    try { await require('./porStatusSync').check(sr, a.op); } catch (e) { console.error(`[status<-POR] ${sr.SR_ID}: ${e.message}`); }
     // First look: just remember POR's value, unless the dashboard has no tech
     // and POR has one (then the dashboard takes POR's, 12/6/2026).
     if (!last && (seen === 'none' || s(sr.Assigned_Tech))) {
@@ -143,6 +145,9 @@ async function syncFromPor() {
     }
   }
   if (changed || baselined) console.log(`[assign<-POR] ${open.length} linked open request(s): ${changed} tech change(s) from POR, ${baselined} first look(s); POR users known: ${porUsers.count()}`);
+  const st = require('./porStatusSync');
+  const c = st.takeCounts();
+  if (c.applied || c.previewed) console.log(`[status<-POR] ${st.mode()}: ${c.applied} status change(s) applied from POR, ${c.previewed} previewed`);
 }
 
 module.exports = { pushAssignment, syncFromPor };

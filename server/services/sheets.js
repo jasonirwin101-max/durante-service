@@ -36,6 +36,9 @@ const SR_COLS = {
   // Rental contract the unit came from, when the service call was opened from
   // here (porOpenServiceCall.js, 12/6/2026). Shown as the Job Number to type in POR.
   POR_Rent_Contract: 53,
+  // POR Operation number last seen or set by the dashboard ("none" = blank),
+  // services/porStatusSync.js, 12/7/2026.
+  POR_Op_Seen: 54,
 };
 
 const SR_HEADERS = Object.keys(SR_COLS);
