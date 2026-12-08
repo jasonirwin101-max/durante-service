@@ -113,4 +113,6 @@ app.listen(PORT, () => {
   require('./services/porServiceCalls').start();
   // Customer equipment on rent for the new request form (12/4/2026).
   require('./services/onRent').start();
+  // One-time read-only look at service calls (SERVICE_CALL_DUMP), 12/8/2026.
+  try { require('./services/porDump').start(); } catch (e) { console.error('[sc-dump] could not start:', e.message); }
 });
