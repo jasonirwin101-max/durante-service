@@ -556,3 +556,11 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 ## Service calls linked to the rental contract (12/8/2026)
 - The office makes service calls in POR from the rental contract: Modify, right-click the unit, "Create Service Call". Read-only check (services/porDump.js, SERVICE_CALL_DUMP) on r16998 made that way: same "service call" account (CustomerId 1370), Type Internal Service, IsCustomerWO false; the link is the work order's AdditionalFields.RelatedContractId = rental contract (142598); the contract gets PONumber = customer cut to 20 characters and AdditionalFields.CustomerJobNumber "From Cntr #142598"; POR's screen also adds a "SERVICE REQUIRED" line (REP-SERVICE), which the API can't add.
 - porOpenServiceCall.js now sends AdditionalFields.RelatedContractId with the new call (plus PO 20 chars / Job), and if POR didn't keep it, PATCHes the work order's AdditionalFields.RelatedContractId (Operation restored if it moved). Logs: [link] r...: rental contract ... linked (via create / update) or NOT linked.
+
+## Field tech day for the Daily Tech Summary (12/8/2026)
+GET /api/reports/tech-day?date=YYYY-MM-DD (services/techDay.js), used by the Repair
+Tracker's 7 AM "Daily Tech Summary" email. Header X-App-Key must equal TECH_REPORT_KEY
+(or PEOPLE_APP_KEY if that isn't set). Read-only: StatusHistory + both request tabs.
+Time per job follows the dashboard clock (Dispatched / On Site / Work Started start it;
+Service Paused / Left Site pause it; Pending Approval / Complete stop it; canceled
+stops it here). Completed = Pending Approval, Complete or Resolved via the Phone that day.

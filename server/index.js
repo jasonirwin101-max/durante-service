@@ -74,6 +74,8 @@ app.use('/api/por', porRoutes);
 app.use('/api/sr', srRoutes);
 app.use('/api/submitters', publicLimiter, submitterRoutes);
 app.use('/api/admin', adminRoutes);
+// Field tech day for the Repair Tracker's morning tech summary (12/8/2026).
+app.get('/api/reports/tech-day', require('./services/techDay').handler);
 app.use('/api/safety-event', publicLimiter, require('./routes/safety'));
 
 // Error handler
