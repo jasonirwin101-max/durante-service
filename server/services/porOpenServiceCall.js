@@ -106,8 +106,9 @@ async function openServiceCall(srId, byName, opts = {}) {
   // PO Number / Job Number: POR ignores them on an update (log 12/4/2026),
   // so they're also sent with the new service call. If POR refuses the extra
   // fields, it's opened without them.
+  // PO cut to 20 characters like POR's own (r16998: "MIAMI CHRISTMAS LIGH").
   const poJob = Object.fromEntries(Object.entries({
-    CustomerPurchaseOrder: cleanCustomer(sr.Company_Name),
+    CustomerPurchaseOrder: cleanCustomer(sr.Company_Name).slice(0, 20).trim(),
     CustomerJobNumber: unit.contract ? `From Cntr #${s(unit.contract).replace(/^#/, '')}` : '',
   }).filter(([, v]) => v));
   // "$Field: Exceed maximum length of N": trim that field (top level or in
@@ -124,11 +125,17 @@ async function openServiceCall(srId, byName, opts = {}) {
     }
     return res;
   };
-  const withPoJob = { ...body, AdditionalFields: { ...poJob }, ...(poJob.CustomerPurchaseOrder ? { PONumber: poJob.CustomerPurchaseOrder } : {}) };
+  // The link to the rental contract: POR's own "Create Service Call" (Modify
+  // the contract, right-click the unit) keeps it in the work order's
+  // AdditionalFields.RelatedContractId (r16998, 12/8/2026), not the
+  // top-level RelatedContractId this app sent before (POR dropped that).
+  const link = unit.contract ? { RelatedContractId: s(unit.contract) } : {};
+  const withPoJob = { ...body, AdditionalFields: { ...link, ...poJob }, ...(poJob.CustomerPurchaseOrder ? { PONumber: poJob.CustomerPurchaseOrder } : {}) };
   let r = await post(withPoJob);
   if (r.status === 400) {
     console.warn(`[po-job] ${srId}: POR refused the service call with PO/Job (${porReason(r)}); opening it without them`);
-    r = await post({ ...body });
+    r = await post({ ...body, ...(unit.contract ? { AdditionalFields: { ...link } } : {}) });
+    if (r.status === 400) r = await post({ ...body });
   }
   if (r.status < 200 || r.status >= 300) {
     const why = porReason(r);
@@ -150,6 +157,26 @@ async function openServiceCall(srId, byName, opts = {}) {
     Updated_By: byName, Role: opts.auto ? 'System' : 'Manager', Timestamp: now.toISOString(),
     Customer_Notified: 'FALSE', Submitter_Notified: 'FALSE', SMS_Sent: 'FALSE', Email_Sent: 'FALSE',
   }).catch((e) => console.error('[open-service-call] history failed:', e.message));
+
+  // The contract link: if POR didn't keep it from the create, set it on the
+  // work order (keeping the Operation), then read back and log.
+  if (unit.contract) {
+    try {
+      const want = s(unit.contract);
+      const read = async () => { const g = await porJson('GET', `/workOrders/${encodeURIComponent(id)}`); return (Array.isArray(g.data) ? g.data[0] : g.data) || {}; };
+      let w = await read();
+      let via = 'create';
+      if (s(w.AdditionalFields && w.AdditionalFields.RelatedContractId) !== want) {
+        const before = w.Operation;
+        const p = await porJson('PATCH', `/workOrders/${encodeURIComponent(id)}`, { AdditionalFields: { RelatedContractId: want } });
+        w = await read();
+        via = `update (HTTP ${p.status})`;
+        if (before != null && JSON.stringify(w.Operation) !== JSON.stringify(before)) await porJson('PATCH', `/workOrders/${encodeURIComponent(id)}`, { Operation: before });
+      }
+      const kept = s(w.AdditionalFields && w.AdditionalFields.RelatedContractId) === want;
+      console.log(`[link] ${id}: rental contract ${want} ${kept ? `linked (via ${via})` : `NOT linked (tried create and update; POR shows ${JSON.stringify((w.AdditionalFields || {}).RelatedContractId)})`}`);
+    } catch (e) { console.error(`[link] ${id}: ${e.message}`); }
+  }
 
   // Did POR keep the PO / Job Number we sent? (It doesn't today.)
   try {

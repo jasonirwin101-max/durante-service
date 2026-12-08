@@ -552,3 +552,7 @@ Service calls are R-contracts in POR on the "service call" customer account (POR
 
 ## People: Driver Photos Yard team (12/7/2026)
 - services/people.js registers photos.yard (People page: Driver Photos > Yard team) and keeps a Techs column Yard_Access TRUE/FALSE (adds the column header if missing). Used by Driver Photos for the yard check. Lists the People page doesn't have yet are left out of the Techs sync instead of holding it up.
+
+## Service calls linked to the rental contract (12/8/2026)
+- The office makes service calls in POR from the rental contract: Modify, right-click the unit, "Create Service Call". Read-only check (services/porDump.js, SERVICE_CALL_DUMP) on r16998 made that way: same "service call" account (CustomerId 1370), Type Internal Service, IsCustomerWO false; the link is the work order's AdditionalFields.RelatedContractId = rental contract (142598); the contract gets PONumber = customer cut to 20 characters and AdditionalFields.CustomerJobNumber "From Cntr #142598"; POR's screen also adds a "SERVICE REQUIRED" line (REP-SERVICE), which the API can't add.
+- porOpenServiceCall.js now sends AdditionalFields.RelatedContractId with the new call (plus PO 20 chars / Job), and if POR didn't keep it, PATCHes the work order's AdditionalFields.RelatedContractId (Operation restored if it moved). Logs: [link] r...: rental contract ... linked (via create / update) or NOT linked.
