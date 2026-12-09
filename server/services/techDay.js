@@ -8,7 +8,8 @@
 // clock as the dashboard (routes/serviceRequests.js computeClockUpdates):
 // Dispatched / On Site / Work Started start it, Left Site / Service Paused
 // pause it, Pending Approval / Complete stop it (canceled ones stop it too
-// here). The clock time inside that Eastern day is counted. A clock still
+// here). The clock time inside that Eastern day is counted. Each job also
+// carries its clock segments (start and end) and that day's notes (12/9/2026). A clock still
 // running at the end of the tech's day is cut at their last activity that day
 // and marked, so a forgotten clock doesn't add the whole night.
 const crypto = require('crypto');
@@ -70,7 +71,7 @@ async function fieldDay(date) {
       t.jobs.set(srId, {
         id: srId, por: s(sr.POR_Work_Order), customer: s(sr.Company_Name),
         equipment: s(sr.Equipment_Description), asset: s(sr.Asset_Number),
-        seconds: 0, completed: false, statuses: [], lastStatus: '', open: false,
+        seconds: 0, completed: false, statuses: [], lastStatus: '', open: false, segments: [],
       });
     }
     return t.jobs.get(srId);
@@ -96,7 +97,7 @@ async function fieldDay(date) {
       const inDay = e.at >= start && e.at < end;
       if (inDay) {
         if (!dayStatuses.has(srId)) dayStatuses.set(srId, []);
-        dayStatuses.get(srId).push({ at: new Date(e.at).toISOString(), status: e.status, by: e.by });
+        dayStatuses.get(srId).push({ at: new Date(e.at).toISOString(), status: e.status, by: e.by, role: e.role, notes: e.notes });
         // A tech's own change counts as working on it; the office finishing it
         // (Pending Approval, Complete) counts for the assigned tech.
         const who = whoFor(e, srId);
@@ -113,7 +114,9 @@ async function fieldDay(date) {
         const to = Math.min(e.at, end);
         if (to > from) {
           const t = tech(run.who);
-          job(t, srId).seconds += (to - from) / 1000;
+          const jj = job(t, srId);
+          jj.seconds += (to - from) / 1000;
+          jj.segments.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), open: false });
           if (run.from >= start) touch(t, run.from);
           if (e.at < end) touch(t, e.at);
         }
@@ -135,6 +138,7 @@ async function fieldDay(date) {
     const until = Math.min(end, Math.max(t.last || 0, from));
     const j = job(t, srId);
     j.seconds += Math.max(0, (until - from) / 1000);
+    j.segments.push({ from: new Date(from).toISOString(), to: new Date(until).toISOString(), open: true });
     j.open = true;
     if (run.from >= start) touch(t, run.from);
   }
@@ -145,8 +149,12 @@ async function fieldDay(date) {
       first: t.first ? new Date(t.first).toISOString() : null,
       last: t.last ? new Date(t.last).toISOString() : null,
       jobs: [...t.jobs.values()].map((j) => {
-        const st = dayStatuses.get(j.id) || [];
-        return { ...j, seconds: Math.round(j.seconds), statuses: st, lastStatus: st.length ? st[st.length - 1].status : s((info.get(j.id) || {}).Current_Status) };
+        const all = dayStatuses.get(j.id) || [];
+        const st = all.map(({ at, status, by }) => ({ at, status, by }));
+        // Notes typed that day (tech or office), for the time sheet (12/9/2026).
+        const notes = all.filter((x) => x.notes && x.role !== 'System' && !ROBOTS.test(x.by))
+          .map((x) => ({ at: x.at, by: x.by, text: x.notes.slice(0, 600) }));
+        return { ...j, seconds: Math.round(j.seconds), statuses: st, notes, lastStatus: st.length ? st[st.length - 1].status : s((info.get(j.id) || {}).Current_Status) };
       }),
     }))
     .filter((t) => t.jobs.length);
