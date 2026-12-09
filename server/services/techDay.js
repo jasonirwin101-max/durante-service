@@ -71,7 +71,7 @@ async function fieldDay(date) {
       t.jobs.set(srId, {
         id: srId, por: s(sr.POR_Work_Order), customer: s(sr.Company_Name),
         equipment: s(sr.Equipment_Description), asset: s(sr.Asset_Number),
-        seconds: 0, completed: false, statuses: [], lastStatus: '', open: false, segments: [],
+        seconds: 0, completed: false, statuses: [], lastStatus: '', open: false, carried: false, segments: [],
       });
     }
     return t.jobs.get(srId);
@@ -87,6 +87,10 @@ async function fieldDay(date) {
     const a = s((info.get(srId) || {}).Assigned_Tech);
     return a && !/unassigned/i.test(a) ? a : '';
   };
+
+  // A clock left running from an earlier day isn't counted at all (it would
+  // overlap the tech's real jobs); the job is flagged instead (12/9/2026).
+  const fromFor = (run) => (run.from >= start ? run.from : null);
 
   const openSegs = [];
   const dayStatuses = new Map(); // srId -> that day's status changes
@@ -110,20 +114,25 @@ async function fieldDay(date) {
       }
       const closes = PAUSE.has(e.status) || STOP.has(e.status) || END.has(e.status);
       if (run && closes) {
-        const from = Math.max(run.from, start);
+        const from = fromFor(run);
         const to = Math.min(e.at, end);
-        if (to > from) {
+        if (from != null && to > from) {
           const t = tech(run.who);
           const jj = job(t, srId);
           jj.seconds += (to - from) / 1000;
-          jj.segments.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), open: false });
-          if (run.from >= start) touch(t, run.from);
-          if (e.at < end) touch(t, e.at);
+          jj.segments.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), open: false, carried: run.from < start });
+          if (run.from < start) jj.carried = true;
+          if (run.own && run.from >= start) touch(t, run.from);
+          if (e.role === 'Tech' && e.at < end) touch(t, e.at);
+        } else if (run.from < start && e.at >= start) {
+          // Left running overnight and closed before the tech did anything that day.
+          const tk = techs.get(run.who.toLowerCase());
+          if (tk && tk.jobs.has(srId)) tk.jobs.get(srId).carried = true;
         }
         run = null;
       } else if (!run && START.has(e.status)) {
         const who2 = whoFor(e, srId);
-        if (who2) run = { from: e.at, who: who2 };
+        if (who2) run = { from: e.at, who: who2, own: e.role === 'Tech' };
       }
     }
     if (run && run.from < end) openSegs.push({ srId, run });
@@ -133,14 +142,16 @@ async function fieldDay(date) {
     const known = techs.get(run.who.toLowerCase());
     // Left running from an earlier day and nothing from that tech today: skip.
     if (run.from < start && !(known && known.last != null)) continue;
+    const from = fromFor(run);
+    if (from == null) continue;
     const t = tech(run.who);
-    const from = Math.max(run.from, start);
     const until = Math.min(end, Math.max(t.last || 0, from));
     const j = job(t, srId);
     j.seconds += Math.max(0, (until - from) / 1000);
-    j.segments.push({ from: new Date(from).toISOString(), to: new Date(until).toISOString(), open: true });
+    j.segments.push({ from: new Date(from).toISOString(), to: new Date(until).toISOString(), open: true, carried: run.from < start });
     j.open = true;
-    if (run.from >= start) touch(t, run.from);
+    if (run.from < start) j.carried = true;
+    if (run.own && run.from >= start) touch(t, run.from);
   }
 
   const out = [...techs.values()]
