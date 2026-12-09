@@ -152,8 +152,10 @@ async function fieldDay(date) {
         const all = dayStatuses.get(j.id) || [];
         const st = all.map(({ at, status, by }) => ({ at, status, by }));
         // Notes typed that day (tech or office), for the time sheet (12/9/2026).
-        const notes = all.filter((x) => x.notes && x.role !== 'System' && !ROBOTS.test(x.by))
-          .map((x) => ({ at: x.at, by: x.by, text: x.notes.slice(0, 600) }));
+        // The rating link's token rides in the history note; it isn't for people.
+        const tidy = (t) => s(t).replace(/\s*\|?\s*RATING_TOKEN:\s*[A-Za-z0-9]+/g, '').trim();
+        const notes = all.filter((x) => tidy(x.notes) && x.role !== 'System' && !ROBOTS.test(x.by))
+          .map((x) => ({ at: x.at, by: x.by, text: tidy(x.notes).slice(0, 600) }));
         return { ...j, seconds: Math.round(j.seconds), statuses: st, notes, lastStatus: st.length ? st[st.length - 1].status : s((info.get(j.id) || {}).Current_Status) };
       }),
     }))
