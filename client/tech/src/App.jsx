@@ -4,6 +4,7 @@ import Login from './pages/Login'
 import MyRequests from './pages/MyRequests'
 import SRDetail from './pages/SRDetail'
 import Header from './components/Header'
+import OfflineBar from './components/OfflineBar'
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -23,6 +24,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F4F2F2]">
       <Header />
+      <OfflineBar />
       <main className="pb-6">
         <Routes>
           <Route path="/" element={<MyRequests />} />

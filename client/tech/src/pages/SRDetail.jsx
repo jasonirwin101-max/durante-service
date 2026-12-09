@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import api from '../api'
 import { STATUS_ES, L } from '../components/Bi'
 import { formatTimestampShort } from '../utils/datetime'
+import { sendUpdate, pendingFor, onOutbox, saveCache, loadCache } from '../outbox'
 
 // 12/7/2026 (Jason): Work Started replaces Diagnosing, Service Paused replaces
 // In Progress. Every button also sets the service call's Operation in POR
@@ -51,22 +52,44 @@ export default function SRDetail() {
   const [completeInternalNotes, setCompleteInternalNotes] = useState('')
   const [completeError, setCompleteError] = useState('')
   const [statusMsg, setStatusMsg] = useState('')
+  const [cachedAt, setCachedAt] = useState(null) // showing the copy saved on the phone
+  const [, setTick] = useState(0)
 
   useEffect(() => { loadSR() }, [id])
+  // Re-draw when saved updates are sent (12/9/2026); reload once they all went.
+  useEffect(() => {
+    let had = pendingFor(id).length
+    return onOutbox(() => {
+      setTick((t) => t + 1)
+      const now = pendingFor(id).length
+      if (had && !now && navigator.onLine) loadSR(true)
+      had = now
+    })
+  }, [id])
 
-  async function loadSR() {
-    setLoading(true)
+  async function loadSR(quiet = false) {
+    if (!quiet) setLoading(true)
     setError('')
     try {
-      const res = await api.get(`/requests/${id}`)
+      const res = await api.get(`/requests/${id}`, { timeout: 20000 })
       setSr(res.data)
       setUnitNumber(res.data.Unit_Number || '')
-    } catch {
-      setError('Failed to load service request / Error al cargar solicitud')
+      setCachedAt(null)
+      saveCache(`sr:${id}`, res.data)
+    } catch (err) {
+      const c = !err.response || err.response.status >= 500 ? loadCache(`sr:${id}`) : null
+      if (c) {
+        setSr(c.data)
+        setUnitNumber((u) => u || c.data.Unit_Number || '')
+        setCachedAt(c.at)
+      } else {
+        setError('Failed to load service request / Error al cargar solicitud')
+      }
     } finally {
       setLoading(false)
     }
   }
+  const SAVED_MSG = 'Saved on the phone. It sends when you have signal / Guardado en el teléfono. Se envía cuando haya señal'
 
   async function handleStatusUpdate(status) {
     if (status === 'Complete') { setShowComplete(true); return }
@@ -78,13 +101,17 @@ export default function SRDetail() {
       if (internalNotes.trim()) body.internalNotes = internalNotes.trim()
       if (eta.trim()) body.eta = eta.trim()
       body.porSync = true
-      await api.patch(`/requests/${id}/status`, body)
-      setStatusMsg(`${status} / ${STATUS_ES[status]}`)
+      const r = await sendUpdate(id, body, status)
       setCustomerNotes('')
       setInternalNotes('')
       setEta('')
-      await loadSR()
-      setTimeout(() => setStatusMsg(''), 3000)
+      if (r.queued) {
+        setStatusMsg(`${status}: ${SAVED_MSG}`)
+      } else {
+        setStatusMsg(`${status} / ${STATUS_ES[status]}`)
+        await loadSR(true)
+        setTimeout(() => setStatusMsg(''), 3000)
+      }
     } catch (err) {
       setError(err.response?.data?.error || 'Status update failed / Error al actualizar')
     } finally {
@@ -103,12 +130,16 @@ export default function SRDetail() {
       const body = { status: 'Complete', customerNotes: completeCustomerNotes.trim() }
       if (completeInternalNotes.trim()) body.internalNotes = completeInternalNotes.trim()
       body.porSync = true
-      await api.patch(`/requests/${id}/status`, body)
+      const r = await sendUpdate(id, body, 'Complete')
       setShowComplete(false)
       setCompleteCustomerNotes('')
       setCompleteInternalNotes('')
-      setStatusMsg('Complete / Completado')
-      await loadSR()
+      if (r.queued) {
+        setStatusMsg(`Complete: ${SAVED_MSG}`)
+      } else {
+        setStatusMsg('Complete / Completado')
+        await loadSR(true)
+      }
     } catch (err) {
       setCompleteError(err.response?.data?.error || 'Failed / Error')
     } finally {
@@ -120,8 +151,9 @@ export default function SRDetail() {
     if (unitNumber === (sr?.Unit_Number || '')) return
     setUnitSaving(true)
     try {
-      await api.patch(`/requests/${id}/status`, { status: sr.Current_Status, unitNumber: unitNumber.trim() })
-      await loadSR()
+      const r = await sendUpdate(id, { status: shownStatus, unitNumber: unitNumber.trim() }, 'Unit number')
+      if (r.queued) setStatusMsg(`Unit number: ${SAVED_MSG}`)
+      else await loadSR(true)
     } catch { /* silent */ } finally { setUnitSaving(false) }
   }
 
@@ -133,7 +165,11 @@ export default function SRDetail() {
   )
   if (!sr) return null
 
-  const isComplete = ['Complete', 'Cancelled', 'Service Canceled', 'Cannot Repair'].includes(sr.Current_Status)
+  // Updates saved on the phone and not sent yet: show the newest status.
+  const pending = pendingFor(id)
+  const lastPending = [...pending].reverse().find((p) => p.label !== 'Unit number')
+  const shownStatus = lastPending ? (lastPending.body.status === 'Complete' ? 'Pending Approval' : lastPending.body.status) : sr.Current_Status
+  const isComplete = ['Complete', 'Cancelled', 'Service Canceled', 'Cannot Repair'].includes(shownStatus)
 
   return (
     <div className="px-4 pt-4 pb-8 space-y-4">
@@ -141,11 +177,21 @@ export default function SRDetail() {
       {/* Status Badge + SR ID */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
         <div className="flex items-center justify-between">
-          <span className={`inline-block px-4 py-1.5 rounded-full text-sm font-bold text-white ${STATUS_COLORS[sr.Current_Status] || 'bg-gray-500'}`}>
-            {sr.Current_Status} <span className="font-normal opacity-75">/ {STATUS_ES[sr.Current_Status]}</span>
+          <span className={`inline-block px-4 py-1.5 rounded-full text-sm font-bold text-white ${STATUS_COLORS[shownStatus] || 'bg-gray-500'}`}>
+            {shownStatus} <span className="font-normal opacity-75">/ {STATUS_ES[shownStatus]}</span>
           </span>
           <span className="text-sm font-mono text-gray-400">{sr.SR_ID}</span>
         </div>
+        {pending.length > 0 && (
+          <div className="mt-2 text-xs text-blue-800 bg-blue-50 rounded-lg px-3 py-2">
+            {pending.length} update{pending.length === 1 ? '' : 's'} saved on this phone, waiting to send: {pending.map((p) => `${p.label} (${new Date(p.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })})`).join(', ')}
+          </div>
+        )}
+        {cachedAt && (
+          <div className="mt-2 text-xs text-gray-600 bg-gray-100 rounded-lg px-3 py-2">
+            No signal: showing this job as of {new Date(cachedAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })} / Sin señal: datos guardados
+          </div>
+        )}
       </div>
 
       <ClockDisplay sr={sr} />
@@ -274,7 +320,7 @@ export default function SRDetail() {
               <button
                 key={status}
                 onClick={() => handleStatusUpdate(status)}
-                disabled={updating || sr.Current_Status === status}
+                disabled={updating || shownStatus === status}
                 className={`min-h-[56px] rounded-xl text-white font-bold transition-colors disabled:opacity-40 ${STATUS_BTN[status].color} flex flex-col items-center justify-center px-2`}
               >
                 <span className="text-sm">{status}</span>

@@ -17,7 +17,9 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    // The offline outbox handles its own 401 (keeps the saved updates and asks
+    // the tech to sign in again), so those requests don't log out here.
+    if (err.response?.status === 401 && !err.config?.__outbox) {
       localStorage.removeItem('durante_tech_token')
       localStorage.removeItem('durante_tech_user')
       window.location.href = '/'

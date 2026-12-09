@@ -564,3 +564,28 @@ Tracker's 7 AM "Daily Tech Summary" email. Header X-App-Key must equal TECH_REPO
 Time per job follows the dashboard clock (Dispatched / On Site / Work Started start it;
 Service Paused / Left Site pause it; Pending Approval / Complete stop it; canceled
 stops it here). Completed = Pending Approval, Complete or Resolved via the Phone that day.
+
+## Tech app works with no signal (12/9/2026)
+- client/tech/src/outbox.js: every tech update (status buttons, Mark Complete, unit
+  number) goes through sendUpdate(). With signal it is sent at once; otherwise it is
+  saved in localStorage (durante_tech_outbox) with clientAt = the time it was tapped,
+  and sent oldest first when the phone is online again (online event, every 30 s,
+  app opened). A server "no" (4xx) drops it into durante_tech_outbox_failed; a 401
+  keeps it and the bar asks the tech to sign in again (sends after login). Items are
+  per tech name, so another person signing in on the phone doesn't send them.
+- The last job list and the 30 latest jobs are kept on the phone (durante_tech_cache);
+  with no signal the app shows them with a "No signal: showing ... as of" line, and
+  the newest saved-but-unsent status on each job. components/OfflineBar.jsx shows
+  No signal / Waiting to send N / Sign in again.
+- public/sw.js keeps the app files (index.html + the built /assets files) so it opens
+  with no signal; never caches the API. An expired sign-in still opens the app
+  offline (AuthContext).
+- Server, PATCH /api/requests/:id/status: clientAt (last 7 days, not future) is used as
+  the time for the history, notes stamp and clock. The same tap (same time, person,
+  status) is saved once. 2+ min late: history note "Saved on the tech's phone with no
+  signal at ..., received ...". 15+ min late: no customer/submitter texts or emails
+  ("Customer not notified (late)"; the approval email still goes). If the job's
+  Status_Updated_At is after the tap, it is history only (current status, clock, POR,
+  archive unchanged) with "Not made the current status: the job was updated after".
+- Deploy: push (Railway) first, then drag tech-app-dist-2026-12-09-offline.zip to the
+  tech app's Netlify site. Build with VITE_API_URL=https://durante-service-production.up.railway.app.

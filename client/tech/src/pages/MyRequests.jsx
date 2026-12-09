@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import api from '../api'
 import { STATUS_ES, L } from '../components/Bi'
+import { saveCache, loadCache, pendingFor, onOutbox } from '../outbox'
 
 const STATUS_COLORS = {
   'Received': 'bg-gray-500', 'Acknowledged': 'bg-blue-500', 'Scheduled': 'bg-orange-500',
@@ -36,21 +37,34 @@ export default function MyRequests() {
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [cachedAt, setCachedAt] = useState(null)
+  const [, setTick] = useState(0)
 
   useEffect(() => { loadRequests() }, [])
+  useEffect(() => onOutbox(() => setTick((t) => t + 1)), [])
 
   async function loadRequests() {
     setLoading(true)
     setError('')
     try {
-      const res = await api.get('/requests')
+      const res = await api.get('/requests', { timeout: 20000 })
       const sorted = res.data.sort((a, b) => new Date(b.Submitted_On) - new Date(a.Submitted_On))
       setRequests(sorted)
-    } catch {
-      setError('Failed to load requests / Error al cargar solicitudes')
+      setCachedAt(null)
+      saveCache('list', sorted)
+    } catch (err) {
+      // No signal: the list saved on the phone the last time (12/9/2026).
+      const c = !err.response || err.response.status >= 500 ? loadCache('list') : null
+      if (c) { setRequests(c.data); setCachedAt(c.at) }
+      else setError('Failed to load requests / Error al cargar solicitudes')
     } finally {
       setLoading(false)
     }
+  }
+  // Newest status saved on the phone and not sent yet.
+  const shown = (sr) => {
+    const p = [...pendingFor(sr.SR_ID)].reverse().find((x) => x.label !== 'Unit number')
+    return p ? (p.body.status === 'Complete' ? 'Pending Approval' : p.body.status) : sr.Current_Status
   }
 
   const openCount = requests.filter(r =>
@@ -80,6 +94,12 @@ export default function MyRequests() {
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-lg mb-4">{error}</div>
       )}
+      {cachedAt && (
+        <div className="bg-gray-100 text-gray-700 text-sm px-4 py-3 rounded-lg mb-4">
+          No signal: showing your jobs as of {new Date(cachedAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.
+          <div className="text-xs opacity-80">Sin señal: mostrando sus trabajos guardados.</div>
+        </div>
+      )}
 
       {loading ? (
         <div className="text-center text-gray-500 py-12">{L.loading[0]} / {L.loading[1]}</div>
@@ -104,8 +124,9 @@ export default function MyRequests() {
                 <span className="text-xs text-gray-400 whitespace-nowrap">{getAge(sr.Submitted_On)}</span>
               </div>
               <div className="flex items-center justify-between mt-3">
-                <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium text-white ${STATUS_COLORS[sr.Current_Status] || 'bg-gray-500'}`}>
-                  {sr.Current_Status} <span className="opacity-75">/ {STATUS_ES[sr.Current_Status] || ''}</span>
+                <span className={`inline-block px-3 py-1 rounded-full text-xs font-medium text-white ${STATUS_COLORS[shown(sr)] || 'bg-gray-500'}`}>
+                  {shown(sr)} <span className="opacity-75">/ {STATUS_ES[shown(sr)] || ''}</span>
+                  {pendingFor(sr.SR_ID).length > 0 && <span className="ml-1 opacity-90">(not sent yet)</span>}
                 </span>
                 <span className="text-xs text-gray-400 font-mono">{sr.SR_ID}</span>
               </div>

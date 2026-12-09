@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { loggedIn } from '../outbox'
 
 const AuthContext = createContext(null)
 
@@ -14,7 +15,9 @@ export function AuthProvider({ children }) {
       try {
         // Check if token is expired
         const payload = JSON.parse(atob(saved.split('.')[1]))
-        if (payload.exp * 1000 > Date.now()) {
+        // With no signal, an expired sign-in still opens the app (updates are
+        // saved on the phone); it asks to sign in again once there is signal.
+        if (payload.exp * 1000 > Date.now() || !navigator.onLine) {
           setToken(saved)
           setUser(JSON.parse(savedUser))
         } else {
@@ -34,6 +37,7 @@ export function AuthProvider({ children }) {
     setUser(userVal)
     localStorage.setItem('durante_tech_token', tokenVal)
     localStorage.setItem('durante_tech_user', JSON.stringify(userVal))
+    loggedIn() // send anything saved on the phone
   }
 
   function logout() {
